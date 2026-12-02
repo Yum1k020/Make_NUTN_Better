@@ -18,6 +18,7 @@ import {
   requestStudyContextComparison,
   studyPlansMatch,
 } from "../lib/studyAgentClient.js";
+import { requestStudyBenchmark } from "../lib/studyBenchmarkClient.js";
 
 const periodOptions = [
   { id: "morning", label: "上午", start: "08:00", end: "12:00" },
@@ -245,6 +246,111 @@ function ContextOptimizationPanel({
   );
 }
 
+function StudyBenchmarkPanel({ result, error, isLoading, onRun }) {
+  const benchmark = result?.benchmark;
+  const protocol = result?.evaluationProtocol;
+  return (
+    <section className="panel agent-explanation-panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Week 11 Agent Benchmark</h2>
+          <p className="subtle">
+            用同學目前後端資料跑固定任務、環境與 verifier，不把離線分數冒充 live
+            模型能力。
+          </p>
+        </div>
+        <span className="agent-framework-badge">Evaluation</span>
+      </div>
+
+      <button
+        type="button"
+        className="primary-button full-width"
+        onClick={onRun}
+        disabled={isLoading}
+      >
+        {isLoading ? "Benchmark 執行中" : "執行 Week 11 Benchmark"}
+      </button>
+
+      {error && (
+        <p className="notice notice-warning" role="alert">
+          <Icon name="alert" size={18} />
+          {error}
+        </p>
+      )}
+
+      {benchmark && (
+        <div className="agent-result">
+          <div className="workflow-trace-heading">
+            <strong>
+              {benchmark.score} / {benchmark.maxScore} 分
+            </strong>
+            <span
+              className={`workflow-state is-${
+                benchmark.passedCases === benchmark.totalCases
+                  ? "completed"
+                  : "rejected"
+              }`}
+            >
+              {benchmark.passedCases} / {benchmark.totalCases} 通過
+            </span>
+          </div>
+
+          <div className="agent-result-tags">
+            <span>Task + Environment</span>
+            <span>Deterministic Grader</span>
+            <span>Read-only</span>
+            <span>同學資料整合</span>
+          </div>
+
+          <div className="workflow-trace">
+            <ol>
+              {result.cases.map((item) => (
+                <li
+                  className={item.passed ? "is-completed" : "is-rejected"}
+                  key={item.id}
+                >
+                  <span className="workflow-step-marker" aria-hidden="true" />
+                  <div>
+                    <strong>{item.label}</strong>
+                    <small>
+                      {item.id}・{item.score} / 20
+                    </small>
+                  </div>
+                  <span className="workflow-step-status">
+                    {item.passed ? "PASS" : "FAIL"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <p>
+            Evaluation protocol：每題 {protocol.attemptsPerCase} 次・
+            {protocol.networkAccess ? "允許網路" : "不連外"}・
+            {protocol.writeAccess ? "可寫入" : "唯讀"}。
+          </p>
+          <p>
+            課表 {result.taskDefinition.environment.weeklyClasses.count}{" "}
+            筆・私人行程{" "}
+            {result.taskDefinition.environment.personalEvents.count}{" "}
+            筆・顧問邊界：
+            {result.taskDefinition.environment.advisor.writeAccess
+              ? "可寫入"
+              : "不可直接寫入"}
+          </p>
+          <small>
+            version：{benchmark.version}・input digest：{protocol.inputDigest}
+          </small>
+          <small>
+            exclusions：{protocol.exclusions.join("、")}。此分數明確標示為離線
+            contract benchmark。
+          </small>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AgentDataPackagePanel({ dataPackage }) {
   if (!dataPackage) return null;
   const environment = dataPackage.environment || {};
@@ -404,6 +510,9 @@ export default function StudyPlanner({
   const [contextComparisonError, setContextComparisonError] = useState("");
   const [contextComparisonLoading, setContextComparisonLoading] =
     useState(false);
+  const [benchmarkResult, setBenchmarkResult] = useState(null);
+  const [benchmarkError, setBenchmarkError] = useState("");
+  const [benchmarkLoading, setBenchmarkLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [editError, setEditError] = useState("");
@@ -611,6 +720,51 @@ export default function StudyPlanner({
     }
   }
 
+  async function runBenchmark() {
+    setBenchmarkResult(null);
+    setBenchmarkError("");
+    setBenchmarkLoading(true);
+    try {
+      const response = await requestStudyBenchmark({
+        payload: {
+          currentDate: DEMO_DATE,
+          courseName,
+          weeklyClasses: weeklyClasses.map(
+            ({ id, title, weekday, start, end, location }) => ({
+              id,
+              title,
+              weekday,
+              start,
+              end,
+              location: location || "",
+            }),
+          ),
+          personalEvents: personalEvents.map(
+            ({ id, title, date, start, end, location }) => ({
+              id,
+              title,
+              date,
+              start,
+              end,
+              location: location || "",
+            }),
+          ),
+        },
+        signal:
+          typeof AbortSignal !== "undefined" &&
+          typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(45_000)
+            : undefined,
+      });
+      setBenchmarkResult(response);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setBenchmarkError(error?.code ? `${message}（${error.code}）` : message);
+    } finally {
+      setBenchmarkLoading(false);
+    }
+  }
+
   function startEdit(session) {
     setEditingId(session.id);
     setDraft({ date: session.date, start: session.start, end: session.end });
@@ -785,7 +939,8 @@ export default function StudyPlanner({
                 Study Load Review Expert 檢查，最後由 Coordinator 整合回答。Week
                 09 主流程使用 few-shot context；Week 10
                 會把同學後端課表、私人行程、 Agent 軌跡與 verifier 整理成可核對
-                Data Package。專家沒有 Tool 或 資料庫寫入權限；API key 僅存在
+                Data Package；Week 11 再用固定 benchmark 與 evaluation protocol
+                評估這條流程。專家沒有 Tool 或資料庫寫入權限；API key 僅存在
                 Flask 後端。
               </p>
             </form>
@@ -1010,6 +1165,12 @@ export default function StudyPlanner({
             isLoading={contextComparisonLoading}
             onCompare={compareContexts}
             canCompare={Boolean(lastAgentRequest && agentResult)}
+          />
+          <StudyBenchmarkPanel
+            result={benchmarkResult}
+            error={benchmarkError}
+            isLoading={benchmarkLoading}
+            onRun={runBenchmark}
           />
           <section className="panel study-summary-panel">
             <div className="panel-heading">

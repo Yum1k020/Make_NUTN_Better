@@ -80,6 +80,7 @@ def create_app(test_config=None):
         profile,
         study_advisor_api,
         study_agent_api,
+        study_benchmark_api,
         study_memory,
     )
     db.init_app(app)
@@ -87,6 +88,7 @@ def create_app(test_config=None):
     api.register_blueprint(catalog.routes)
     api.register_blueprint(study_advisor_api.routes)
     api.register_blueprint(study_agent_api.routes)
+    api.register_blueprint(study_benchmark_api.routes)
     api.register_blueprint(study_memory.routes)
     from . import planner
     planner.init_app(app, api)
