@@ -177,6 +177,81 @@ def test_openai_two_turn_tool_loop_uses_server_key_and_strict_schemas():
     assert "test-server-only-key" not in repr(client.config)
 
 
+def test_openai_study_advisor_uses_structured_output_without_tools():
+    advisor_result = {
+        "reply": "兩天先建概念地圖，再用題目驗收。",
+        "needsClarification": False,
+        "strategy": {
+            "subject": "資料結構",
+            "horizonDays": 2,
+            "dailyMinutes": 180,
+            "goal": "掌握核心章節。",
+            "dayPlans": [
+                {
+                    "dayNumber": 1,
+                    "focus": "概念",
+                    "actions": ["整理重點"],
+                    "checkpoint": "可以口頭說明。",
+                },
+                {
+                    "dayNumber": 2,
+                    "focus": "練習",
+                    "actions": ["完成題目"],
+                    "checkpoint": "完成錯題回顧。",
+                },
+            ],
+            "methodTips": ["使用主動回想。"],
+        },
+    }
+    session = FakeSession(
+        [
+            {
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": json.dumps(advisor_result, ensure_ascii=False),
+                            }
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 30, "output_tokens": 90},
+            }
+        ]
+    )
+    client = OpenAIResponsesClient(
+        config=OpenAIConfig(model="gpt-test"),
+        api_key="test-server-only-key",
+        session=session,
+    )
+
+    result, meta = client.advise(
+        [{"role": "user", "content": "兩天讀完資料結構"}],
+        {
+            "currentDate": "2026-09-17",
+            "selectedCourseName": "資料結構",
+            "availableCourseNames": ["資料結構"],
+            "allowedPeriods": ["evening"],
+            "sessionHours": 1.5,
+        },
+    )
+
+    request_json = session.requests[0]["json"]
+    assert result["strategy"]["horizonDays"] == 2
+    assert meta["usage"]["output_tokens"] == 90
+    assert "tools" not in request_json
+    assert request_json["store"] is False
+    assert request_json["text"]["format"]["name"] == "study_advisor_reply"
+    assert request_json["text"]["format"]["strict"] is True
+    assert "availableCourseNames" in request_json["instructions"]
+    assert request_json["input"][0] == {
+        "role": "user",
+        "content": "兩天讀完資料結構",
+    }
+
+
 def test_week09_baseline_and_candidate_use_different_context_with_same_packet():
     expert_output = {
         "output": [

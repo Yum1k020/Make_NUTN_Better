@@ -1,6 +1,6 @@
 # 後端開發環境
 
-目前提供 Flask、Swagger UI、OpenAPI、環境驗證測試，以及固定測試使用者＋SQLite 的 `GET /api/v1/me`、`PATCH /api/v1/me`。另提供課程、學生安排、已確認偏好、畢業規則與 `POST /api/v1/study-agent/run`。React 已透過 `/api/v1` 儲存待辦、私人行程、讀書時段、規劃課程與偏好記憶；智慧學習與畢業缺項說明統一由 Flask 後端呼叫 OpenAI Responses API。尚未建立正式登入，資料仍是本機合成示範內容。
+目前提供 Flask、Swagger UI、OpenAPI、環境驗證測試，以及固定測試使用者＋SQLite 的 `GET /api/v1/me`、`PATCH /api/v1/me`。另提供課程、學生安排、已確認偏好、畢業規則、`POST /api/v1/study-agent/run` 與 `POST /api/v1/study-advisor/chat`。React 已透過 `/api/v1` 儲存待辦、私人行程、讀書時段、規劃課程與偏好記憶；智慧學習、對話式學習顧問與畢業缺項說明統一由 Flask 後端呼叫 OpenAI Responses API。尚未建立正式登入，資料仍是本機合成示範內容。
 
 ## 位置與分支
 
@@ -67,6 +67,7 @@ OPENAI_MODEL=gpt-5-mini
 
 - 健康檢查：`GET /api/v1/study-agent/health`。此端點只回報設定提示，`liveChecked=false`，不會假裝已完成真實模型呼叫。
 - 主流程：`POST /api/v1/study-agent/run`。只接受固定規劃 schema；OpenAI 工具參數若與使用者需求不一致，工具呼叫會在執行前停止。
+- 對話顧問：`POST /api/v1/study-advisor/chat`。只取得最近 12 則對話、課名、日期及排程偏好；不取得私人行程，不可寫入資料庫，輸出需通過固定 schema。
 - 唯讀工具：`get_validated_study_plan`。寫入工具 `save_study_plan` 仍要求明確確認與 `request_id` 冪等，未放入主示範的自動工具清單。
 
 OpenAI 路徑使用 Responses API 的 strict function tool，仍依序執行「需求驗證 → 模型工具呼叫 → 參數一致性 Gate → 確定性工具 → 工具結果回送模型」。不得使用 `VITE_OPENAI_API_KEY`，因為 `VITE_*` 會被包入瀏覽器程式。`GET /api/v1/study-agent/health` 只回報是否已設定，不會回傳金鑰，也不會執行付費呼叫。

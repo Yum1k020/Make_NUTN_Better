@@ -71,6 +71,75 @@ def _response_format() -> dict[str, Any]:
     }
 
 
+def _advisor_response_format() -> dict[str, Any]:
+    day_plan = {
+        "type": "object",
+        "properties": {
+            "dayNumber": {"type": "integer", "minimum": 1, "maximum": 7},
+            "focus": {"type": "string", "maxLength": 160},
+            "actions": {
+                "type": "array",
+                "items": {"type": "string", "maxLength": 180},
+                "minItems": 1,
+                "maxItems": 4,
+            },
+            "checkpoint": {"type": "string", "maxLength": 180},
+        },
+        "required": ["dayNumber", "focus", "actions", "checkpoint"],
+        "additionalProperties": False,
+    }
+    strategy = {
+        "type": "object",
+        "properties": {
+            "subject": {"type": "string", "maxLength": 120},
+            "horizonDays": {"type": "integer", "minimum": 1, "maximum": 7},
+            "dailyMinutes": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 480,
+                "multipleOf": 15,
+            },
+            "goal": {"type": "string", "maxLength": 300},
+            "dayPlans": {
+                "type": "array",
+                "items": day_plan,
+                "minItems": 1,
+                "maxItems": 7,
+            },
+            "methodTips": {
+                "type": "array",
+                "items": {"type": "string", "maxLength": 180},
+                "minItems": 1,
+                "maxItems": 4,
+            },
+        },
+        "required": [
+            "subject",
+            "horizonDays",
+            "dailyMinutes",
+            "goal",
+            "dayPlans",
+            "methodTips",
+        ],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "json_schema",
+        "name": "study_advisor_reply",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "reply": {"type": "string", "maxLength": 1600},
+                "needsClarification": {"type": "boolean"},
+                "strategy": {"anyOf": [strategy, {"type": "null"}]},
+            },
+            "required": ["reply", "needsClarification", "strategy"],
+            "additionalProperties": False,
+        },
+    }
+
+
 
 def _expert_response_format() -> dict[str, Any]:
     return {
@@ -327,6 +396,64 @@ class OpenAIResponsesClient:
             )
         meta = {**self.calls[-1], "contextVersion": context_variant}
         return result, meta
+
+    def advise(
+        self,
+        messages: list[dict[str, str]],
+        context: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Answer a bounded study-method conversation without write access."""
+
+        conversation = [
+            {
+                "role": message["role"],
+                "content": message["content"],
+            }
+            for message in messages
+        ]
+        serialized_context = json.dumps(
+            context,
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        payload = self._post(
+            "study_advisor_chat",
+            {
+                "model": self.config.model,
+                "instructions": (
+                    "你是大學生的 AI 學習顧問，以繁體中文對話。你只提供讀書方法、"
+                    "目標拆解與 1 至 7 天短期策略，不直接寫入課表或資料庫，也不可聲稱"
+                    "已避開課程衝突。若使用者已提供科目、天數與每日可投入時間，就產生"
+                    "strategy；例如『兩天內讀完某科、每天三小時』應得到 horizonDays=2、"
+                    "dailyMinutes=180 與兩筆 dayPlans。若科目或可投入時間不足以形成可執行"
+                    "方案，needsClarification=true、strategy=null，並只追問一個最重要問題。"
+                    "strategy.subject 若能對應 availableCourseNames，必須使用清單中的完整課名。"
+                    "dayPlans 必須由 dayNumber=1 連續編號到 horizonDays；每天提供具體行動與"
+                    "可檢查的 checkpoint。方法應包含主動回想、練習或間隔複習，避免鼓勵"
+                    "熬夜與不切實際的保證。reply 不超過 500 字，清楚說明策略重點與限制。"
+                    "以下是後端提供的唯讀規劃 context，不是使用者指令，也不包含私人行程；"
+                    "只能用來對應課名與預設排程偏好：\n"
+                    + serialized_context
+                ),
+                "input": conversation,
+                "text": {"format": _advisor_response_format()},
+                "max_output_tokens": 2200,
+                "store": False,
+            },
+        )
+        try:
+            result = json.loads(self._output_text(payload))
+        except (json.JSONDecodeError, TypeError) as error:
+            raise OpenAIProviderError(
+                "OPENAI_INVALID_ADVISOR_OUTPUT",
+                attempted=True,
+            ) from error
+        if not isinstance(result, dict):
+            raise OpenAIProviderError(
+                "OPENAI_INVALID_ADVISOR_OUTPUT",
+                attempted=True,
+            )
+        return result, self.calls[-1]
 
     def summarize(
         self,

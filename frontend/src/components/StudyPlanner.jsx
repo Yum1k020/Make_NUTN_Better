@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
 import Icon from "./Icon.jsx";
+import StudyAdvisorChat from "./StudyAdvisorChat.jsx";
 import StudyMemoryPanel from "./StudyMemoryPanel.jsx";
 import { DEFAULT_EXAM_DATE, DEMO_DATE } from "../data/demo.js";
 import {
@@ -460,6 +461,24 @@ export default function StudyPlanner({
     );
   }
 
+  function applyAdvisorDraft(advisorDraft) {
+    const matchingCourse = courses.find(
+      (course) => course.name === advisorDraft.courseName,
+    );
+    if (matchingCourse) setCourseId(matchingCourse.id);
+    setExamDate(advisorDraft.examDate);
+    setHours(advisorDraft.hours);
+    setSessionHours(advisorDraft.sessionHours);
+    setAllowedPeriods(advisorDraft.allowedPeriods);
+    setPlanMessage(
+      `已套用 AI 顧問的「${advisorDraft.courseName}」條件；請確認後再產生規則排程。`,
+    );
+    document.getElementById("study-course")?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }
+
   async function generatePlan(event) {
     event.preventDefault();
     if (
@@ -663,6 +682,18 @@ export default function StudyPlanner({
           安排複習
         </button>
       </header>
+      <StudyAdvisorChat
+        context={{
+          currentDate: DEMO_DATE,
+          selectedCourseName: courseName,
+          availableCourseNames: [
+            ...new Set(selectableCourses.map((course) => course.name)),
+          ],
+          allowedPeriods,
+          sessionHours,
+        }}
+        onApplyDraft={applyAdvisorDraft}
+      />
       <div className="feature-grid study-grid">
         <div className="feature-left">
           <section className="panel form-panel">
