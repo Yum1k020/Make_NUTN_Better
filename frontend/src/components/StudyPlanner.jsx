@@ -255,8 +255,8 @@ function StudyBenchmarkPanel({ result, error, isLoading, onRun }) {
         <div>
           <h2>Week 11 Agent Benchmark</h2>
           <p className="subtle">
-            用同學目前後端資料跑固定任務、環境與 verifier，不把離線分數冒充
-            live 模型能力。
+            用同學目前後端資料跑固定任務、環境與 verifier，不把離線分數冒充 live
+            模型能力。
           </p>
         </div>
         <span className="agent-framework-badge">Evaluation</span>
@@ -330,8 +330,10 @@ function StudyBenchmarkPanel({ result, error, isLoading, onRun }) {
             {protocol.writeAccess ? "可寫入" : "唯讀"}。
           </p>
           <p>
-            課表 {result.taskDefinition.environment.weeklyClasses.count} 筆・私人行程{" "}
-            {result.taskDefinition.environment.personalEvents.count} 筆・顧問邊界：
+            課表 {result.taskDefinition.environment.weeklyClasses.count}{" "}
+            筆・私人行程{" "}
+            {result.taskDefinition.environment.personalEvents.count}{" "}
+            筆・顧問邊界：
             {result.taskDefinition.environment.advisor.writeAccess
               ? "可寫入"
               : "不可直接寫入"}
@@ -938,8 +940,8 @@ export default function StudyPlanner({
                 09 主流程使用 few-shot context；Week 10
                 會把同學後端課表、私人行程、 Agent 軌跡與 verifier 整理成可核對
                 Data Package；Week 11 再用固定 benchmark 與 evaluation protocol
-                評估這條流程。專家沒有 Tool 或資料庫寫入權限；API key 僅存在 Flask
-                後端。
+                評估這條流程。專家沒有 Tool 或資料庫寫入權限；API key 僅存在
+                Flask 後端。
               </p>
             </form>
           </section>
