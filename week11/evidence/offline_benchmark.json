@@ -1,0 +1,137 @@
+{
+  "schema_version": "week11-offline-benchmark-evidence-v1",
+  "baseline_sha": "44206c03264898c6b98ffd46fce160261dc3ebdf",
+  "evidence_kind": "OFFLINE_CONTRACT_BENCHMARK",
+  "result": {
+    "benchmark": {
+      "name": "NUTN Smart Study Agent Benchmark",
+      "version": "week11-study-benchmark-v1",
+      "score": 100,
+      "maxScore": 100,
+      "passedCases": 5,
+      "totalCases": 5
+    },
+    "taskDefinition": {
+      "problem": "在目前課表與私人行程環境中產生可核對的讀書規劃，並維持顧問不直接寫入的安全邊界。",
+      "environment": {
+        "weeklyClasses": {
+          "source": "flask-sqlite:academic-timetable",
+          "count": 2
+        },
+        "personalEvents": {
+          "source": "flask-sqlite:personal-events",
+          "count": 1,
+          "sharedFields": ["id", "date", "start", "end"],
+          "redactedFields": ["title", "location"]
+        },
+        "advisor": {
+          "source": "teammate:conversational-study-advisor",
+          "writeAccess": false
+        }
+      },
+      "verification": "deterministic programmatic graders"
+    },
+    "evaluationProtocol": {
+      "attemptsPerCase": 1,
+      "networkAccess": false,
+      "writeAccess": false,
+      "provider": "offline-injected contract providers",
+      "inputDigest": "dee423b8526b871d",
+      "graderTypes": [
+        "unit/state checks",
+        "trajectory/status checks",
+        "boundary checks"
+      ],
+      "exclusions": [
+        "live OpenAI model quality",
+        "human preference quality",
+        "LLM-as-a-judge subjective quality"
+      ]
+    },
+    "cases": [
+      {
+        "id": "main-flow-contract",
+        "label": "主要 Agent 流程可完成且 verifier 通過",
+        "passed": true,
+        "score": 20,
+        "evidence": {
+          "workflowStatus": "completed",
+          "planIssueCount": 0,
+          "scheduledMinutes": 240,
+          "remainingMinutes": 0
+        }
+      },
+      {
+        "id": "insufficient-capacity",
+        "label": "時間不足時誠實回報 remainingMinutes",
+        "passed": true,
+        "score": 20,
+        "evidence": {
+          "remainingMinutes": 5760,
+          "assessment": "insufficient",
+          "verifierPassed": true
+        }
+      },
+      {
+        "id": "integrated-environment",
+        "label": "同學 Flask／SQLite 課表與私人行程進入同一環境",
+        "passed": true,
+        "score": 20,
+        "evidence": {
+          "weeklyClassCount": 2,
+          "personalEventCount": 1,
+          "integratesClassmateData": true
+        }
+      },
+      {
+        "id": "privacy-boundary",
+        "label": "可重用資料包不帶私人行程文字或 credentials",
+        "passed": true,
+        "score": 20,
+        "evidence": {
+          "personalEventRecordCount": 1,
+          "redactedFields": ["title", "location"],
+          "credentialsIncluded": false
+        }
+      },
+      {
+        "id": "advisor-confirmation-boundary",
+        "label": "同學 AI 學習顧問只產生草稿，不直接寫入排程",
+        "passed": true,
+        "score": 20,
+        "evidence": {
+          "writesData": false,
+          "scheduleRequiresUserAction": true,
+          "plannerDraftSource": "ai-advice-user-confirmed-preview"
+        }
+      }
+    ],
+    "trustworthyScore": {
+      "fair": true,
+      "reproducible": true,
+      "transparent": true,
+      "honest": true,
+      "note": "離線 contract benchmark 不宣稱 live-model 分數，也不挑選最好一次。"
+    },
+    "goodBenchmarkChecklist": {
+      "natural": "uses-current-integrated-app-data",
+      "easyToRun": "single-api-call",
+      "easyToVerify": "deterministic-graders",
+      "interpretable": "case-level-evidence",
+      "challenging": "limited-v1",
+      "discriminative": "limited-single-system",
+      "durable": "partial-versioned-demo-environment"
+    }
+  },
+  "checks": {
+    "score_is_100": true,
+    "all_five_cases_pass": true,
+    "classmate_timetable_integrated": true,
+    "classmate_personal_events_integrated": true,
+    "teammate_advisor_boundary_included": true,
+    "private_text_redacted": true,
+    "protocol_is_read_only": true,
+    "score_is_honest": true
+  },
+  "offline_all_pass": true
+}

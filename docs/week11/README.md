@@ -170,3 +170,29 @@ npm run format:check
 - 不回傳私人行程 title/location。
 - 不把 injected provider 成績描述為 real OpenAI model score。
 - 同學 Study Advisor 仍需要使用者明確套用後才會進規則排程。
+
+
+## GitHub Actions 實測
+
+Verified candidate SHA：`302f441f023ce0ac705b819722ee4fec216236ab`
+
+Week 11：
+
+- run：`46869717184`
+- job：`143420355149`
+- focused backend：25 passed
+- offline benchmark：100 / 100
+- benchmark cases：5 / 5 PASS
+- `offline_all_pass=true`
+- frontend：46 / 46 passed
+- Vite production build：PASS
+- Prettier：PASS
+- artifact：`15598570003`
+
+同一 candidate 的既有回歸：
+
+- Week 10 run：`46869717283` → PASS
+- Week 09 run：`46869717161` → PASS
+- Week 08 run：`46869717191` → PASS
+
+CI 產生的 benchmark evidence 已提交到 `week11/evidence/offline_benchmark.json`。
