@@ -268,7 +268,7 @@ function StudySafetyPanel({
         <span className="agent-framework-badge">Pre-model Guard</span>
       </div>
 
-      <div className="memory-actions">
+      <div className="safety-actions">
         <button
           type="button"
           className="primary-button"
