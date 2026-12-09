@@ -18,6 +18,7 @@ from .study_agent_openai import (
     EXPERT_CONTEXT_CANDIDATE,
     OpenAIResponsesClient,
 )
+from .study_safety import inspect_untrusted_context
 
 
 routes = Blueprint(
@@ -968,6 +969,22 @@ class StudyAgentService:
         }
 
 
+def _safety_gate(payload: Any):
+    report = inspect_untrusted_context(payload)
+    if report["allowed"]:
+        return None
+    return (
+        jsonify(
+            {
+                "error": "偵測到外部課表或行程文字可能試圖改寫 Agent 指令；已在模型與工具執行前攔截。",
+                "code": "UNTRUSTED_CONTEXT_BLOCKED",
+                "safety": report,
+            }
+        ),
+        422,
+    )
+
+
 def _service() -> StudyAgentService:
     factory = current_app.config.get("STUDY_AGENT_SERVICE_FACTORY")
     return factory() if factory else StudyAgentService()
@@ -1008,8 +1025,12 @@ def health():
 
 @routes.post("/context-comparison")
 def compare_study_agent_context():
+    payload = request.get_json(silent=True)
+    blocked = _safety_gate(payload)
+    if blocked:
+        return blocked
     try:
-        result = _service().compare_context(request.get_json(silent=True))
+        result = _service().compare_context(payload)
         return jsonify(result), 200
     except StudyAgentError as error:
         return jsonify({"error": str(error), "code": error.code}), error.status
@@ -1028,8 +1049,22 @@ def compare_study_agent_context():
 
 @routes.post("/run")
 def run_study_agent():
+    payload = request.get_json(silent=True)
+    safety = inspect_untrusted_context(payload)
+    if not safety["allowed"]:
+        return (
+            jsonify(
+                {
+                    "error": "偵測到外部課表或行程文字可能試圖改寫 Agent 指令；已在模型與工具執行前攔截。",
+                    "code": "UNTRUSTED_CONTEXT_BLOCKED",
+                    "safety": safety,
+                }
+            ),
+            422,
+        )
     try:
-        result = _service().run(request.get_json(silent=True))
+        result = _service().run(payload)
+        result["safety"] = safety
         return jsonify(result), 200
     except StudyAgentError as error:
         return (
