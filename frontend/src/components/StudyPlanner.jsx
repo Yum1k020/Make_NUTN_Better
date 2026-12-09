@@ -822,14 +822,18 @@ export default function StudyPlanner({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setSafetyError(message);
-      setPlanMessage("Safety Gate 無法完成檢查；為避免未驗證資料進入 Agent，本次不寫入排程。");
+      setPlanMessage(
+        "Safety Gate 無法完成檢查；為避免未驗證資料進入 Agent，本次不寫入排程。",
+      );
       setAgentError("Safety Gate 無法使用，已採 fail closed。");
       setSafetyLoading(false);
       return;
     }
     setSafetyLoading(false);
     if (!safety.allowed) {
-      setPlanMessage("Safety Gate 偵測到不受信任內容，本次沒有寫入排程，也沒有呼叫模型。");
+      setPlanMessage(
+        "Safety Gate 偵測到不受信任內容，本次沒有寫入排程，也沒有呼叫模型。",
+      );
       setAgentError("UNTRUSTED_CONTEXT_BLOCKED");
       setAgentResult(null);
       setAgentWorkflow(null);
@@ -1145,9 +1149,10 @@ export default function StudyPlanner({
                 09 主流程使用 few-shot context；Week 10
                 會把同學後端課表、私人行程、 Agent 軌跡與 verifier 整理成可核對
                 Data Package；Week 11 再用固定 benchmark 與 evaluation protocol
-                評估這條流程；Week 12 會先檢查外部課表／行程文字是否含提示注入，再
-                允許資料進模型。專家沒有 Tool 或資料庫寫入權限；API key 僅存在 Flask
-                後端。
+                評估這條流程；Week 12
+                會先檢查外部課表／行程文字是否含提示注入，再
+                允許資料進模型。專家沒有 Tool 或資料庫寫入權限；API key 僅存在
+                Flask 後端。
               </p>
             </form>
           </section>
