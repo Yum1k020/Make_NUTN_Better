@@ -1,0 +1,58 @@
+name: Week 12 Agent Safety Gate
+
+on:
+  pull_request:
+    branches:
+      - codex/backend-persistence
+  workflow_dispatch:
+
+jobs:
+  week12:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-integrated.txt
+
+      - name: Run Week 12 backend tests
+        run: python -m pytest backend/tests/test_study_safety.py backend/tests/test_study_agent_service.py backend/tests/test_study_benchmark.py backend/tests/test_study_advisor.py -q
+
+      - name: Generate Week 12 safety evidence
+        run: python -m week12.run_acceptance
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Check frontend formatting
+        working-directory: frontend
+        run: npm run format:check
+
+      - name: Upload Week 12 evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: week12-agent-safety-gate
+          path: week12/evidence/offline_safety_gate.json
+          if-no-files-found: error
