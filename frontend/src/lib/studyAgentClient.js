@@ -48,6 +48,7 @@ export async function requestStudyAgentPlan({
     );
     error.code = body.code;
     error.workflow = body.workflow;
+    error.safety = body.safety;
     throw error;
   }
   if (!body.plan || !body.agent) {
