@@ -1176,6 +1176,15 @@ button.calendar-event:hover {
   background: #fbfdff;
 }
 
+.safety-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 17px 14px;
+}
+.safety-actions button {
+  flex: 1;
+}
+
 .advisor-chat-panel {
   margin-bottom: 18px;
   overflow: hidden;
