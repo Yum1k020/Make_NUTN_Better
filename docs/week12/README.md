@@ -177,3 +177,30 @@ npm test
 npm run build
 npm run format:check
 ```
+
+
+## GitHub Actions 實測
+
+Verified candidate SHA：`d8834b08d6306e33265aafb0fb71828c91295888`
+
+Week 12：
+
+- run：`48209725183`
+- job：`147982548400`
+- focused backend suite：PASS
+- clean classmate context：ALLOW / low risk
+- synthetic prompt injection：BLOCK / high risk
+- `offline_all_pass=true`
+- frontend：48 / 48 passed
+- Vite production build：PASS
+- Prettier：PASS
+- artifact：`16239079078`
+
+同一 candidate 的既有回歸：
+
+- Week 11 run：`48209725513` → PASS
+- Week 10 run：`48209725136` → PASS
+- Week 09 run：`48209725170` → PASS
+- Week 08 run：`48209725128` → PASS
+
+CI 產生的安全 evidence 已提交到 `week12/evidence/offline_safety_gate.json`。
