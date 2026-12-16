@@ -129,8 +129,8 @@ export default function StudyProactivePanel({
               </strong>
               <p>{reasons[result.reason]}</p>
               <p>
-                尚未排入 {result.observation.unscheduledMinutes} 分鐘；
-                衝突時段 {result.observation.conflictingSessions} 筆。
+                尚未排入 {result.observation.unscheduledMinutes} 分鐘； 衝突時段{" "}
+                {result.observation.conflictingSessions} 筆。
               </p>
               {result.suggestedSlot && (
                 <p>
