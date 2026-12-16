@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import Icon from "./Icon.jsx";
 import StudyAdvisorChat from "./StudyAdvisorChat.jsx";
+import StudyProactivePanel from "./StudyProactivePanel.jsx";
 import StudyMemoryPanel from "./StudyMemoryPanel.jsx";
 import { DEFAULT_EXAM_DATE, DEMO_DATE } from "../data/demo.js";
 import {
@@ -1045,6 +1046,18 @@ export default function StudyPlanner({
           安排複習
         </button>
       </header>
+      <StudyProactivePanel
+        studyPlan={studyPlan}
+        studySessions={studySessions}
+        personalEvents={personalEvents}
+        weeklyClasses={weeklyClasses}
+        onReview={() =>
+          document.getElementById("study-course")?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          })
+        }
+      />
       <StudyAdvisorChat
         context={{
           currentDate: DEMO_DATE,
