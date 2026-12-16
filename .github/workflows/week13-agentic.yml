@@ -1,0 +1,36 @@
+name: Week 13 Proactive Study
+
+on:
+  pull_request:
+    branches:
+      - codex/backend-persistence
+  workflow_dispatch:
+
+jobs:
+  week13:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-integrated.txt
+      - run: python -m pytest backend/tests/test_study_proactive.py -q --evidence=week13/evidence/tests.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm run format:check
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: week13-test-evidence
+          path: week13/evidence/tests.json
