@@ -212,12 +212,14 @@ RESOURCE = {
 
 
 def init_planner(db):
+    db.execute("CREATE TABLE IF NOT EXISTS completed_sessions(id TEXT PRIMARY KEY)")
     db.execute("""CREATE TABLE IF NOT EXISTS planner_resources (
         kind TEXT NOT NULL, id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user_profiles(user_id),
         body TEXT NOT NULL CHECK(json_valid(body)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
     db.execute("CREATE INDEX IF NOT EXISTS planner_owner ON planner_resources(user_id, kind)")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS enrollment_course_unique ON planner_resources
         (user_id, json_extract(body, '$.course_id')) WHERE kind='enrollments'""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS clear_completion AFTER DELETE ON planner_resources WHEN OLD.kind='study-sessions' BEGIN DELETE FROM completed_sessions WHERE id=OLD.id; END""")
     for kind, field in (("timetable-entries", "semester_id"), ("planned-courses", "target_semester_id")):
         name = kind.replace("-", "_")
         db.execute(f"""CREATE UNIQUE INDEX IF NOT EXISTS {name}_unique ON planner_resources

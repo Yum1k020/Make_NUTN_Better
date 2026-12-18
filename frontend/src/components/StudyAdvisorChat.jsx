@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
 import { requestStudyAdvisorReply } from "../lib/studyAdvisorClient.js";
 
+import { sprint } from "../lib/sprint.js";
 let messageSequence = 0;
 
 function nextMessageId(role) {
@@ -64,7 +65,7 @@ function StrategyCard({ strategy, plannerDraft, onApplyDraft }) {
         </button>
       ) : (
         <p className="advisor-boundary-note">
-          這份方法未對應目前課程清單，因此只提供建議，不會建立排程草稿。
+          短時衝刺、非半小時倍數或未對應課程時，請依建議自行計時。
         </p>
       )}
     </div>
@@ -76,8 +77,13 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const log = useRef(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, isLoading]);
   const selectedCourse = context.selectedCourseName || "目前選擇的科目";
   const quickPrompts = [
+    `我只剩 2 小時準備${selectedCourse}，先讀什麼？`,
     `我想在兩天內讀完${selectedCourse}，每天可以讀 3 小時，請給我方法。`,
     `${selectedCourse}考前一週該怎麼分配複習？我每天有 90 分鐘。`,
     `我讀${selectedCourse}容易忘記，請教我用主動回想複習。`,
@@ -87,6 +93,7 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
     event?.preventDefault();
     const content = input.trim();
     if (!content || isLoading) return;
+    const budget = sprint(content, context);
     const userMessage = {
       id: nextMessageId("user"),
       role: "user",
@@ -103,6 +110,18 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
     setMessages((current) => [...current, userMessage]);
     setInput("");
     setError("");
+    if (budget)
+      setMessages((current) => [
+        ...current,
+        {
+          id: nextMessageId("guide"),
+          role: "assistant",
+          localOnly: true,
+          content: budget.text,
+          guide: true,
+          draft: budget.draft,
+        },
+      ]);
     setIsLoading(true);
     try {
       const response = await requestStudyAdvisorReply({
@@ -114,13 +133,20 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
             ? AbortSignal.timeout(45_000)
             : undefined,
       });
+      if (
+        budget &&
+        (!response.strategy ||
+          response.strategy.dailyMinutes !== budget.minutes ||
+          response.strategy.horizonDays !== budget.days)
+      )
+        throw new Error("AI 未能確認時間限制，請先使用上方分段建議。");
       setMessages((current) => [
         ...current,
         {
           id: nextMessageId("assistant"),
           ...response.message,
           strategy: response.strategy,
-          plannerDraft: response.plannerDraft,
+          plannerDraft: budget?.short ? null : response.plannerDraft,
           boundary: response.boundary,
         },
       ]);
@@ -173,17 +199,30 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
 
       <div className="advisor-chat-layout">
         <div className="advisor-conversation">
-          <div className="advisor-messages" aria-live="polite">
+          <div ref={log} className="advisor-messages" aria-live="polite">
             {messages.map((message) => (
               <article
                 className={`advisor-message is-${message.role}`}
                 key={message.id}
               >
                 <span className="advisor-message-role">
-                  {message.role === "assistant" ? "AI 顧問" : "你"}
+                  {message.guide
+                    ? "即時分配 · 本機規則"
+                    : message.role === "assistant"
+                      ? "AI 顧問"
+                      : "你"}
                 </span>
                 <div className="advisor-message-bubble">
-                  <p>{message.content}</p>
+                  <p style={{ whiteSpace: "pre-line" }}>{message.content}</p>
+                  {message.draft && (
+                    <button
+                      className="secondary-button"
+                      onClick={() => onApplyDraft(message.draft)}
+                    >
+                      帶入 {message.draft.courseName} 排程 · 共{" "}
+                      {message.draft.hours} 小時
+                    </button>
+                  )}
                   <StrategyCard
                     strategy={message.strategy}
                     plannerDraft={message.plannerDraft}
@@ -226,12 +265,16 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
+                if (
+                  !event.nativeEvent.isComposing &&
+                  event.key === "Enter" &&
+                  !event.shiftKey
+                ) {
                   event.preventDefault();
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder="例如：我想在兩天內讀完資料結構，每天能讀 3 小時，該怎麼做？"
+              placeholder="我只剩 90 分鐘讀資料結構，該怎麼分配？"
               disabled={isLoading}
             />
             <button

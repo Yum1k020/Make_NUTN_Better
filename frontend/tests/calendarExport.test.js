@@ -38,6 +38,7 @@ test("exports only the requested dates with Taipei times and escaped calendar te
     },
     new Date("2026-11-25T12:00:00Z"),
   );
+  assert.equal(calendar.match(/BEGIN:VALARM/g).length, 1);
   assert.equal(calendar.match(/BEGIN:VEVENT/g).length, 3);
   assert.match(calendar, /DTSTART:20261128T233000Z\r\n/);
   assert.match(calendar, /DTEND:20261129T003000Z\r\n/);

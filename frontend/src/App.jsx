@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import ImportPanel from "./components/ImportPanel.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import StudyPlanner from "./components/StudyPlanner.jsx";
 import CoursePlanner from "./components/CoursePlanner.jsx";
@@ -34,6 +35,7 @@ function initializePlannerState() {
       .then(async (state) => ({
         ...state,
         ...(await migrateLegacyPlannerState(state, {
+          storage: window.studyAccount?.name ? null : globalThis.localStorage,
           targetSemesterId:
             state.academic.profile.current_semester_id || "semester-115-1",
         })),
@@ -284,7 +286,7 @@ export default function App() {
           onClick={() => setActivePage("dashboard")}
         >
           <Icon name="calendar" size={25} />
-          <span>校園日程・115</span>
+          <span>南大拾光・115</span>
         </button>
         <div className="mobile-top-actions">
           <button
@@ -306,6 +308,18 @@ export default function App() {
         </div>
       </div>
       <main className="main-content">
+        {window.studyAccount?.name && (
+          <button
+            className="text-link"
+            onClick={async () => {
+              const res = await fetch("/api/v1/account", { method: "DELETE" });
+              if (res.ok) location.reload();
+              else alert("請重新整理後再試");
+            }}
+          >
+            {window.studyAccount.name} · 登出
+          </button>
+        )}
         <div
           className={`notice ${backendState.status === "error" ? "notice-warning" : "notice-info"}`}
           role={backendState.status === "error" ? "alert" : "status"}
@@ -316,6 +330,7 @@ export default function App() {
           />
           {backendState.message}
         </div>
+        {activePage === "dashboard" && <ImportPanel />}
         {activePage === "dashboard" && (
           <Dashboard
             selectedDate={selectedDate}

@@ -1,0 +1,5 @@
+{"items":[
+{"kind":"timetable-entries","data":{"course_id":"course-demo-001","semester_id":"semester-115-1","meetings":[{"weekday":2,"start_time":"09:00","end_time":"10:00","location":"教室 A"}]}},
+{"kind":"enrollments","data":{"course_id":"course-demo-002","semester_id":"semester-113-1","enrollment_status":"finished","grade":85,"passed":true}},
+{"kind":"tasks","data":{"title":"練習樹的走訪","type":"assignment"}}
+]}

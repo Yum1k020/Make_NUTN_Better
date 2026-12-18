@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 from datetime import date, timedelta
 from typing import Any, Callable
@@ -270,7 +269,9 @@ def _planner_draft(
     if course_name is None:
         return None
     total_minutes = strategy["horizonDays"] * strategy["dailyMinutes"]
-    hours = math.ceil(total_minutes / 30) / 2
+    if total_minutes % 30:
+        return None
+    hours = total_minutes / 60
     if hours > 100:
         return None
     exam_date = (

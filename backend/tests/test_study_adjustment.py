@@ -114,3 +114,13 @@ def test_edit_keeps_event_id_and_checks_other_personal_events(tmp_path):
     assert response.status_code == 200, response.json
     assert response.json["data"]["event"]["event_id"] == event_id
     assert len(client.get(EVENTS).json["data"]) == 2
+
+
+def test_completion_survives_reload_and_can_be_undone(tmp_path):
+    client, schedule = setup_schedule(tmp_path)
+    sid = schedule["sessions"][0]["session_id"]
+    path = "/api/v1/study-completion"
+    for done in (True, False):
+        assert client.put(path, json={"id": sid, "done": done}).status_code == 200
+        assert (sid in client.get(path).json["ids"]) == done
+    assert client.put(path, json={"id": "missing", "done": True}).status_code == 404

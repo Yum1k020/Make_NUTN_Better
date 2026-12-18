@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useEffect, useCallback, useState } from "react";
 import Icon from "./Icon.jsx";
 import StudyAdvisorChat from "./StudyAdvisorChat.jsx";
 import StudyProactivePanel from "./StudyProactivePanel.jsx";
@@ -578,7 +578,10 @@ function AgentExplanationPanel({ result, error, isLoading, workflow }) {
             tool：{result.tool}・model：{result.model}・排程規則未交由 LLM
           </small>
           <MultiAgentTrace multiAgent={result.multiAgent} />
-          <AgentDataPackagePanel dataPackage={result.dataPackage} />
+          <details>
+            <summary>查看排程驗證資料</summary>
+            <AgentDataPackagePanel dataPackage={result.dataPackage} />
+          </details>
         </div>
       ) : (
         <p className="empty-state">
@@ -603,6 +606,32 @@ export default function StudyPlanner({
   const [courseId, setCourseId] = useState("");
   const [examDate, setExamDate] = useState(DEFAULT_EXAM_DATE);
   const [hours, setHours] = useState(6);
+  const [done, setDone] = useState([]);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/v1/study-completion")
+      .then((r) => r.json())
+      .then((x) => {
+        if (live) setDone(x.ids || []);
+      })
+      .catch(() => setPlanMessage("無法讀取完成進度"));
+    return () => {
+      live = false;
+    };
+  }, []);
+  async function toggleDone(id) {
+    try {
+      const r = await fetch("/api/v1/study-completion", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, done: !done.includes(id) }),
+      });
+      if (!r.ok) throw Error();
+      setDone((await r.json()).ids);
+    } catch {
+      setPlanMessage("無法更新完成狀態，請重新整理。");
+    }
+  }
   const [sessionHours, setSessionHours] = useState(2);
   const [allowedPeriods, setAllowedPeriods] = useState([
     "afternoon",
@@ -762,7 +791,7 @@ export default function StudyPlanner({
     setSessionHours(advisorDraft.sessionHours);
     setAllowedPeriods(advisorDraft.allowedPeriods);
     setPlanMessage(
-      `已套用 AI 顧問的「${advisorDraft.courseName}」條件；請確認後再產生規則排程。`,
+      `已套用「${advisorDraft.courseName}」條件；請確認後再產生規則排程。`,
     );
     document.getElementById("study-course")?.scrollIntoView({
       behavior: "smooth",
@@ -818,6 +847,26 @@ export default function StudyPlanner({
       ),
     };
 
+    const now = new Date();
+    const today = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Taipei",
+    }).format(now);
+    if (today !== DEMO_DATE)
+      return setPlanMessage("日期已變更，請重新整理後再安排。");
+    const clock = now.toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Taipei",
+    });
+    if (clock !== "00:00")
+      request.personalEvents.push({
+        id: "elapsed-today",
+        title: "今日已過時段",
+        date: today,
+        start: "00:00",
+        end: clock,
+        location: "",
+      });
     setSafetyError("");
     setSafetyLoading(true);
     let safety;
@@ -852,6 +901,29 @@ export default function StudyPlanner({
       );
       return;
     }
+    const preview = baseline.sessions.map(
+      (s) => s.date + " " + s.start + "–" + s.end,
+    );
+    if (
+      !globalThis.confirm(
+        [
+          courseName +
+            " · 已排 " +
+            baseline.scheduledMinutes +
+            " 分鐘，尚缺 " +
+            baseline.remainingMinutes +
+            " 分鐘",
+          ...preview.slice(0, 8),
+          ...(preview.length > 8
+            ? ["另有 " + (preview.length - 8) + " 個時段"]
+            : []),
+          studySessions.length
+            ? "確認後將取代原計畫與完成紀錄。"
+            : "確認儲存到行事曆？",
+        ].join("\n"),
+      )
+    )
+      return;
     setLastAgentRequest(useAgent ? request : null);
     setContextComparison(null);
     setContextComparisonError("");
@@ -1173,7 +1245,7 @@ export default function StudyPlanner({
                 className="primary-button full-width"
                 type="submit"
                 value="agent"
-                disabled={Boolean(planningMode)}
+                disabled={Boolean(planningMode) || safetyLoading}
               >
                 {planningMode === "agent"
                   ? "Agent 規劃中"
@@ -1183,21 +1255,13 @@ export default function StudyPlanner({
                 className="secondary-button full-width"
                 type="submit"
                 value="rules"
-                disabled={Boolean(planningMode)}
+                disabled={Boolean(planningMode) || safetyLoading}
               >
                 {planningMode === "rules" ? "正在儲存" : "只用規則排程並儲存"}
               </button>
               <p className="agent-disclosure">
-                按下後會將課名、日期、可用時段、目前示範課表與私人行程送至 Flask
-                後端。Coordinator 先呼叫確定性排程工具，再把去識別的時段結果交給
-                Study Load Review Expert 檢查，最後由 Coordinator 整合回答。Week
-                09 主流程使用 few-shot context；Week 10
-                會把同學後端課表、私人行程、 Agent 軌跡與 verifier 整理成可核對
-                Data Package；Week 11 再用固定 benchmark 與 evaluation protocol
-                評估這條流程；Week 12
-                會先檢查外部課表／行程文字是否含提示注入，再
-                允許資料進模型。專家沒有 Tool 或資料庫寫入權限；API key 僅存在
-                Flask 後端。
+                預覽確認後才會儲存並取代原計畫。選用 AI
+                時，系統會再檢查課表與行程，並提供學習建議。
               </p>
             </form>
           </section>
@@ -1300,6 +1364,11 @@ export default function StudyPlanner({
             )}
             {studySessions.length ? (
               <div className="study-session-list">
+                <p>
+                  已完成{" "}
+                  {studySessions.filter((s) => done.includes(s.id)).length} /{" "}
+                  {studySessions.length} 個時段
+                </p>
                 {studySessions
                   .slice()
                   .sort((a, b) =>
@@ -1383,6 +1452,14 @@ export default function StudyPlanner({
                       </div>
                       <span className="session-label">{session.title}</span>
                       <div className="session-actions">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={done.includes(session.id)}
+                            onChange={() => toggleDone(session.id)}
+                          />{" "}
+                          已讀完
+                        </label>
                         <button
                           type="button"
                           className="icon-button"
@@ -1415,26 +1492,48 @@ export default function StudyPlanner({
             isLoading={planningMode === "agent"}
             workflow={agentWorkflow}
           />
-          <ContextOptimizationPanel
-            result={contextComparison}
-            error={contextComparisonError}
-            isLoading={contextComparisonLoading}
-            onCompare={compareContexts}
-            canCompare={Boolean(lastAgentRequest && agentResult)}
-          />
-          <StudySafetyPanel
-            result={safetyResult}
-            error={safetyError}
-            isLoading={safetyLoading}
-            onInspect={inspectCurrentSafety}
-            onDemoAttack={runSafetyAttackDemo}
-          />
-          <StudyBenchmarkPanel
-            result={benchmarkResult}
-            error={benchmarkError}
-            isLoading={benchmarkLoading}
-            onRun={runBenchmark}
-          />
+          <details className="panel lab">
+            <summary>技術展示 · 提示比較、安全檢查與評分</summary>
+            {agentResult && (
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  const link = document.createElement("a");
+                  link.href = URL.createObjectURL(
+                    new Blob(
+                      [JSON.stringify(agentResult.dataPackage ?? {}, null, 2)],
+                      { type: "application/json" },
+                    ),
+                  );
+                  link.download = "nutn-plan.json";
+                  link.click();
+                  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                }}
+              >
+                匯出排程驗證資料
+              </button>
+            )}
+            <ContextOptimizationPanel
+              result={contextComparison}
+              error={contextComparisonError}
+              isLoading={contextComparisonLoading}
+              onCompare={compareContexts}
+              canCompare={Boolean(lastAgentRequest && agentResult)}
+            />
+            <StudySafetyPanel
+              result={safetyResult}
+              error={safetyError}
+              isLoading={safetyLoading}
+              onInspect={inspectCurrentSafety}
+              onDemoAttack={runSafetyAttackDemo}
+            />
+            <StudyBenchmarkPanel
+              result={benchmarkResult}
+              error={benchmarkError}
+              isLoading={benchmarkLoading}
+              onRun={runBenchmark}
+            />
+          </details>
           <section className="panel study-summary-panel">
             <div className="panel-heading">
               <h2>時數摘要</h2>

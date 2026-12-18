@@ -11,7 +11,7 @@ DEMO_USER_ID = "user-demo-001"
 
 def get_db():
     if "db" not in g:
-        db = sqlite3.connect(current_app.config["DATABASE"])
+        db = sqlite3.connect(g.get("workspace_db", current_app.config["DATABASE"]))
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         g.db = db

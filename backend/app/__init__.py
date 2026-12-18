@@ -86,6 +86,8 @@ def create_app(test_config=None):
         study_safety_api,
     )
     db.init_app(app)
+    from .accounts import register
+    register(app)
     api.register_blueprint(profile.routes)
     api.register_blueprint(catalog.routes)
     api.register_blueprint(study_advisor_api.routes)

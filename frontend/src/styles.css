@@ -3491,3 +3491,19 @@ button.calendar-event:hover {
     animation-duration: 0.01ms !important;
   }
 }
+.lab {
+  margin: 1rem 0;
+}
+.lab summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.8rem;
+}
+.lab[open] summary {
+  margin-bottom: 1rem;
+}
+.login {
+  max-width: 26rem;
+  margin: 12vh auto;
+  padding: 2rem;
+}

@@ -62,6 +62,14 @@ export function buildCalendar(
         `SUMMARY:${escapeText(event.title)}`,
       );
       if (event.location) lines.push(`LOCATION:${escapeText(event.location)}`);
+      if (event.kind === "study")
+        lines.push(
+          "BEGIN:VALARM",
+          "TRIGGER:-PT10M",
+          "ACTION:DISPLAY",
+          "DESCRIPTION:南大拾光 · 10 分鐘後開始複習",
+          "END:VALARM",
+        );
       lines.push("END:VEVENT");
     }
   }

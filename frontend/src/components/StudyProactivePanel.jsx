@@ -9,7 +9,11 @@ const ENABLE_KEY = "nutn-week13-proactive-enabled";
 
 function readStored(key, fallback) {
   try {
-    return JSON.parse(sessionStorage.getItem(key)) ?? fallback;
+    return (
+      JSON.parse(
+        sessionStorage.getItem(key + (window.studyAccount?.name || "")),
+      ) ?? fallback
+    );
   } catch {
     return fallback;
   }
@@ -17,7 +21,10 @@ function readStored(key, fallback) {
 
 function store(key, value) {
   try {
-    sessionStorage.setItem(key, JSON.stringify(value));
+    sessionStorage.setItem(
+      key + (window.studyAccount?.name || ""),
+      JSON.stringify(value),
+    );
   } catch {
     // The current React session still retains the choice.
   }

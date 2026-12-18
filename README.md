@@ -1,4 +1,6 @@
-# Make_NUTN_Better
+# 南大拾光 NUTN｜學生時間與學習助理
+
+[整合版操作與驗收](docs/release.md)
 
 組員：蔣仲鋰、張華庭、陳苾妏、呂安婷
 

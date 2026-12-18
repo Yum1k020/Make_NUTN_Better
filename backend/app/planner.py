@@ -450,3 +450,29 @@ def init_app(app, api):
         if filename not in {m["image_url"].rsplit("/", 1)[-1] for m in MAPS}:
             return jsonify(error={"code": "MAP_NOT_FOUND", "message": "圖片不存在", "fields": []}), 404
         return send_from_directory(Path(__file__).resolve().parents[2] / "frontend" / "public" / "maps", filename)
+
+
+@routes.post("/academic-import")
+@endpoint
+def academic_import():
+    items = body().get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        invalid("items", "請提供 1 至 100 筆課表、修課或待辦資料")
+    db = transaction(True)
+    for row in items:
+        if not isinstance(row, dict) or row.get("kind") not in ("timetable-entries", "enrollments", "tasks") or not isinstance(row.get("data"), dict):
+            invalid("items", "匯入格式錯誤")
+        save(db, row["kind"], row["data"])
+    return {"count": len(items)}, 201
+
+
+@routes.route("/study-completion", methods=["GET", "PUT"])
+@endpoint
+def completion():
+    db = transaction(request.method == "PUT")
+    if request.method == "PUT":
+        data = shape(body(), {"id": ID, "done": (boolean, False)}, ["id", "done"])
+        owned(db, "study-sessions", data["id"])
+        db.execute("INSERT OR IGNORE INTO completed_sessions VALUES (?)" if data["done"]
+                   else "DELETE FROM completed_sessions WHERE id=?", (data["id"],))
+    return {"ids": [r[0] for r in db.execute("SELECT id FROM completed_sessions")]}

@@ -22,7 +22,7 @@ export function Sidebar({ activePage, onNavigate }) {
           <Icon name="calendar" size={25} />
         </span>
         <span>
-          <strong>校園日程</strong>
+          <strong>南大拾光</strong>
           <small>115 學年度學生規劃系統</small>
         </span>
       </button>
