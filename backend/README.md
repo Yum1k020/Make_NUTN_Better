@@ -1,16 +1,11 @@
 # 後端開發環境
 
-目前提供 Flask、Swagger UI、OpenAPI、環境驗證測試，以及固定測試使用者＋SQLite 的 `GET /api/v1/me`、`PATCH /api/v1/me`。另提供課程、學生安排、已確認偏好、畢業規則、`POST /api/v1/study-agent/run` 與 `POST /api/v1/study-advisor/chat`。React 已透過 `/api/v1` 儲存待辦、私人行程、讀書時段、規劃課程與偏好記憶；智慧學習、對話式學習顧問與畢業缺項說明統一由 Flask 後端呼叫 OpenAI Responses API。尚未建立正式登入，資料仍是本機合成示範內容。
+目前提供 Flask、Swagger UI、OpenAPI、環境驗證測試，以及使用 SQLite 的 `GET /api/v1/me`、`PATCH /api/v1/me`。另提供課程、學生安排、已確認偏好、畢業規則、`POST /api/v1/study-agent/run` 與 `POST /api/v1/study-advisor/chat`。React 已透過 `/api/v1` 儲存待辦、私人行程、讀書時段、規劃課程與偏好記憶；智慧學習、對話式學習顧問與畢業缺項說明統一由 Flask 後端呼叫 OpenAI Responses API。預設使用合成示範資料，亦可建立[本機帳號](../docs/release.md#本機帳號)來隔離資料。
 
-## 位置與分支
+## 資料與分支
 
-- 目前學生安排 API 分支：`feature/student-planner-api-flask`，由課程查詢分支延伸。
-
-- 課程查詢 API 分支：`feature/course-catalog-api`，由使用者資料 API 分支延伸；沿用已決定的 Flask，調整原規格的 FastAPI baseline。
-- 使用者資料 API 分支：`feature/user-profile-api`，從 `dev/backend-setup` 建立並保留原本未提交的環境檔案。
-- 前端與資料指南已合併至 `main`，原本的前端／文件功能分支已清理；此課程 API 分支尚未合併 `main` 的文件歷史。
+- 日常開發使用 `develop`，驗收後合併至 `main`。
 - 根目錄的 `nutn_csie_115_graduation_rules.json` 是 115 唯一整合規格；初始化會以內容雜湊載入 SQLite。舊後端快照保留在 legacy 規則 ID，正式認列範圍與部分課程對照仍待提供。
-- 後端環境、使用者資料 API 與測試證據一併納入此功能分支；本機資料庫與虛擬環境由 .gitignore 排除。
 
 ## 開發工具
 

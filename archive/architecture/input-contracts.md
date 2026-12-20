@@ -1,3 +1,5 @@
+> 2026-10-28 歷史快照。檔案行號與功能可能已變更，請參考[目前架構](../../docs/architecture/README.md)。
+
 # 輸入資料結構與隱含 request
 
 [回總覽](./README.md) · [函式逐筆說明](./function-reference.md)

@@ -6,10 +6,10 @@
 
 ## 作業交付導覽
 
-- [一頁決策](docs/week05-graduation/decision.md)／[PDF](docs/week05-graduation/decision.pdf)
-- [前後測試摘要](docs/week05-graduation/acceptance.md)
-- [完整證據與環境](docs/week05-graduation/evidence/)
-- [程式差異](docs/week05-graduation/framework.patch)
+- [一頁決策](../docs/week05-graduation/decision.md)／[PDF](../docs/week05-graduation/decision.pdf)
+- [前後測試摘要](../docs/week05-graduation/acceptance.md)
+- [完整證據與環境](../docs/week05-graduation/evidence/)
+- [程式差異](../docs/week05-graduation/framework.patch)
 - 原版：Git 基準 commit，以及 `planner_graduation.py::progress_legacy`；候選：`graduation_workflow.py::progress_graph`。
 
 ## 盤點：保留／替換／轉接

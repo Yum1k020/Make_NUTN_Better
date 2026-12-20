@@ -1,3 +1,5 @@
+> 2026-10-28 歷史快照。檔案行號與功能可能已變更，請參考[目前架構](../../docs/architecture/README.md)。
+
 # 每個匿名回呼與 lambda
 
 [回總覽](./README.md) · [具名函式](./function-reference.md)
