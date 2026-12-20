@@ -2864,7 +2864,7 @@ button.calendar-event:hover {
     background: #fff;
     border-top: 1px solid var(--line);
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     z-index: 10;
   }
   .mobile-nav button {
@@ -3506,4 +3506,102 @@ button.calendar-event:hover {
   max-width: 26rem;
   margin: 12vh auto;
   padding: 2rem;
+}
+.study-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #eef3fa;
+  border-radius: 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 20px;
+}
+.study-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  font-weight: 600;
+  padding: 10px 18px;
+}
+.study-switch button[aria-pressed="true"] {
+  color: var(--blue-deep);
+  background: white;
+  box-shadow: 0 1px 4px #1d365c1a;
+}
+.study-options,
+.study-reminders:not(:empty) {
+  margin-bottom: 16px;
+}
+.compact-fold > summary,
+.calendar-files > summary,
+.agent-explanation-panel summary,
+.source-panel summary {
+  cursor: pointer;
+  color: var(--blue-deep);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.compact-fold > summary {
+  padding: 16px;
+}
+.compact-fold .availability-panel {
+  border: 0;
+  box-shadow: none;
+}
+.calendar-files {
+  margin-left: auto;
+}
+.calendar-files[open] {
+  flex-basis: 100%;
+  padding: 4px 0 12px;
+}
+.calendar-files h3 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.calendar-files form {
+  font-size: 14px;
+  max-width: 30rem;
+}
+.calendar-files input {
+  max-width: 100%;
+}
+.study-grid .lab {
+  order: 5;
+  margin: 0;
+}
+.study-grid .lab > summary {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 14px 16px;
+}
+@media (max-width: 700px) {
+  .study-switch {
+    width: 100%;
+  }
+  .study-switch button {
+    flex: 1;
+    padding: 10px 2px;
+    font-size: 13px;
+  }
+  .calendar-jump {
+    gap: 6px;
+  }
+  .calendar-files summary {
+    font-size: 13px;
+  }
+}
+.sprint-guide ol {
+  padding-left: 1.4em;
+  margin: 6px 0;
+}
+.sprint-guide li {
+  padding: 3px 0;
+}
+.sprint-guide li::marker {
+  color: var(--blue-deep);
+  font-weight: 600;
 }

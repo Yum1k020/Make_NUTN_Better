@@ -45,10 +45,11 @@ export function sprint(input, context) {
     context.availableCourseNames.find((n) => s.includes(n)) ||
     context.selectedCourseName ||
     "本次考試";
+  const dailySteps = [];
   const lines = [
     subject +
       " · " +
-      (days > 1 ? days + " 天，每天" : "今天") +
+      (days > 1 ? days + " 天，每天 " : "今天 ") +
       minutes +
       " 分鐘" +
       (!duration ? "（暫估，可再指定每天時數）" : ""),
@@ -67,11 +68,13 @@ export function sprint(input, context) {
       steps.push(
         block +
           " 分鐘" +
-          (day === days
-            ? "限時做題，對答案標錯因"
-            : day === 1
-              ? "對照筆記補盲點，自己舉例"
-              : "重做錯題，再換題型練習"),
+          (steps.length > 1
+            ? "重做錯題，寫下解題步驟"
+            : day === days
+              ? "限時做題，對答案標錯因"
+              : day === 1
+                ? "對照筆記補盲點，自己舉例"
+                : "重做錯題，再換題型練習"),
       );
       left -= block;
       if (left >= 10) {
@@ -80,6 +83,7 @@ export function sprint(input, context) {
       }
     }
     steps.push(last + " 分鐘不看筆記講解一題，圈出卡住的步驟");
+    dailySteps.push(steps);
     lines.push((days > 1 ? "第 " + day + " 天 · " : "") + steps.join(" → "));
   }
   const draft =
@@ -98,5 +102,13 @@ export function sprint(input, context) {
           allowedPeriods: context.allowedPeriods,
         }
       : null;
-  return { text: lines.join("\n"), days, minutes, short: !d, draft };
+  return {
+    heading: lines[0],
+    dailySteps,
+    text: lines.join("\n"),
+    days,
+    minutes,
+    short: !d,
+    draft,
+  };
 }

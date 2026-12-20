@@ -532,35 +532,26 @@ function AgentDataPackagePanel({ dataPackage }) {
 }
 
 function AgentExplanationPanel({ result, error, isLoading, workflow }) {
+  if (!result && !error && !isLoading) return null;
   return (
     <section className="panel agent-explanation-panel">
       <div className="panel-heading">
         <div>
-          <h2>Agent 規劃說明</h2>
-          <p className="subtle">框架負責工具協調與說明，排程仍由原規則計算。</p>
+          <h2>AI 排程說明</h2>
         </div>
-        <span className="agent-framework-badge">
-          {result?.framework || "後端 Agent"}
-        </span>
       </div>
-
       {isLoading ? (
         <p className="agent-state" role="status">
           <Icon name="check" size={18} />
-          Agent 正在呼叫規則工具並整理說明。
+          正在整理學習建議…
         </p>
       ) : error ? (
         <p className="notice notice-warning" role="alert">
           <Icon name="alert" size={18} />
-          {error} 已保留原本規則產生的安全排程。
+          {error}
         </p>
       ) : result ? (
         <div className="agent-result">
-          <div className="agent-result-tags">
-            <span>function tool</span>
-            <span>2-Agent Route A</span>
-            <span>規則結果一致</span>
-          </div>
           <p>{result.summary}</p>
           {result.warnings.length > 0 && (
             <ul>
@@ -569,15 +560,18 @@ function AgentExplanationPanel({ result, error, isLoading, workflow }) {
               ))}
             </ul>
           )}
-          <div className="agent-citations" aria-label="Agent 使用資料來源">
-            {result.citations.map((citation) => (
-              <span key={citation}>{citation}</span>
-            ))}
-          </div>
-          <small>
-            tool：{result.tool}・model：{result.model}・排程規則未交由 LLM
-          </small>
-          <MultiAgentTrace multiAgent={result.multiAgent} />
+          <details>
+            <summary>資料來源與執行紀錄</summary>
+            <div className="agent-citations" aria-label="Agent 使用資料來源">
+              {result.citations.map((citation) => (
+                <span key={citation}>{citation}</span>
+              ))}
+            </div>
+            <small>
+              tool：{result.tool}・model：{result.model}・排程規則未交由 LLM
+            </small>
+            <MultiAgentTrace multiAgent={result.multiAgent} />
+          </details>
           <details>
             <summary>查看排程驗證資料</summary>
             <AgentDataPackagePanel dataPackage={result.dataPackage} />
@@ -585,15 +579,21 @@ function AgentExplanationPanel({ result, error, isLoading, workflow }) {
         </div>
       ) : (
         <p className="empty-state">
-          按下「用 Agent 產生學習計畫」，可查看框架如何呼叫既有排程工具。
+          按下「預覽排程＋AI 建議」，可查看框架如何呼叫既有排程工具。
         </p>
       )}
-      <WorkflowTrace workflow={workflow} />
+      {workflow && (
+        <details>
+          <summary>處理步驟</summary>
+          <WorkflowTrace workflow={workflow} />
+        </details>
+      )}
     </section>
   );
 }
 
 export default function StudyPlanner({
+  onEvidence,
   studyPlan,
   personalEvents,
   studySessions,
@@ -603,6 +603,13 @@ export default function StudyPlanner({
   onUpdateSession,
   onDeleteSession,
 }) {
+  const [view, setView] = useState("schedule");
+  function showSchedule() {
+    setView("schedule");
+    requestAnimationFrame(() =>
+      document.getElementById("study-course")?.focus(),
+    );
+  }
   const [courseId, setCourseId] = useState("");
   const [examDate, setExamDate] = useState(DEFAULT_EXAM_DATE);
   const [hours, setHours] = useState(6);
@@ -793,10 +800,7 @@ export default function StudyPlanner({
     setPlanMessage(
       `已套用「${advisorDraft.courseName}」條件；請確認後再產生規則排程。`,
     );
-    document.getElementById("study-course")?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
+    showSchedule();
   }
 
   async function generatePlan(event) {
@@ -989,7 +993,7 @@ export default function StudyPlanner({
       const message = error instanceof Error ? error.message : String(error);
       setAgentError(error?.code ? `${message}（${error.code}）` : message);
       setAgentWorkflow(error?.workflow || null);
-      setPlanMessage(`${savedMessage}Agent 說明暫時無法取得。`);
+      setPlanMessage(`${savedMessage}暫時無法取得 AI 建議。`);
     } finally {
       setPlanningMode(null);
     }
@@ -1093,7 +1097,7 @@ export default function StudyPlanner({
       setAgentError("");
       setAgentWorkflow(null);
       setEditingId(null);
-      setPlanMessage("已手動調整複習時段並同步到後端。");
+      setPlanMessage("複習時段已更新。");
     } catch (error) {
       setEditError(error instanceof Error ? error.message : String(error));
     }
@@ -1111,7 +1115,7 @@ export default function StudyPlanner({
       setAgentResult(null);
       setAgentError("");
       setAgentWorkflow(null);
-      setPlanMessage("已從後端移除複習時段；需要時可重新產生計畫。");
+      setPlanMessage("已移除複習時段。");
     } catch (error) {
       setPlanMessage(
         `無法刪除複習時段：${error instanceof Error ? error.message : String(error)}`,
@@ -1125,444 +1129,470 @@ export default function StudyPlanner({
         <div>
           <div className="title-line">
             <h1>智慧學習</h1>
-            <span className="demo-badge">示範資料</span>
           </div>
-          <p>依課表與行程找出空閒時段，產生可檢視、可調整的複習建議。</p>
         </div>
-        <button
-          className="primary-button header-action"
-          type="button"
-          onClick={() => document.getElementById("study-course")?.focus()}
-        >
-          <Icon name="plus" size={20} />
-          安排複習
-        </button>
       </header>
-      <StudyProactivePanel
-        studyPlan={studyPlan}
-        studySessions={studySessions}
-        personalEvents={personalEvents}
-        weeklyClasses={weeklyClasses}
-        onReview={() =>
-          document.getElementById("study-course")?.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-          })
-        }
-      />
-      <StudyAdvisorChat
-        context={{
-          currentDate: DEMO_DATE,
-          selectedCourseName: courseName,
-          availableCourseNames: [
-            ...new Set(selectableCourses.map((course) => course.name)),
-          ],
-          allowedPeriods,
-          sessionHours,
-        }}
-        onApplyDraft={applyAdvisorDraft}
-      />
-      <div className="feature-grid study-grid">
-        <div className="feature-left">
-          <section className="panel form-panel">
-            <div className="panel-heading">
-              <h2>規劃考試複習</h2>
-            </div>
-            <form onSubmit={generatePlan} className="form-stack">
-              <label className="field">
-                <span>課程</span>
-                <select
-                  id="study-course"
-                  value={activeCourseId}
-                  onChange={(event) => setCourseId(event.target.value)}
-                  disabled={!selectableCourses.length}
-                >
-                  {selectableCourses.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}（{course.code}）
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>考試日期</span>
-                <input
-                  type="date"
-                  min={addDays(DEMO_DATE, 1)}
-                  max={addDays(DEMO_DATE, 60)}
-                  value={examDate}
-                  onChange={(event) => setExamDate(event.target.value)}
-                />
-              </label>
-              <div className="form-row">
+      <div className="study-switch" role="group" aria-label="學習工具">
+        {Object.entries({
+          schedule: "複習排程",
+          advice: "讀書方法",
+          settings: "偏好與提醒",
+        }).map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            aria-pressed={view === id}
+            onClick={() => setView(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div hidden={view !== "settings"} className="study-options">
+        <StudyMemoryPanel onApplyPreference={applyRememberedSessionMinutes} />
+      </div>
+      <div className="study-reminders">
+        <StudyProactivePanel
+          studyPlan={studyPlan}
+          studySessions={studySessions}
+          personalEvents={personalEvents}
+          weeklyClasses={weeklyClasses}
+          onReview={showSchedule}
+          expanded={view === "settings"}
+        />{" "}
+      </div>
+      <div hidden={view !== "advice"}>
+        <StudyAdvisorChat
+          context={{
+            currentDate: DEMO_DATE,
+            selectedCourseName: courseName,
+            availableCourseNames: [
+              ...new Set(selectableCourses.map((course) => course.name)),
+            ],
+            allowedPeriods,
+            sessionHours,
+          }}
+          onApplyDraft={applyAdvisorDraft}
+        />
+      </div>
+      <div hidden={view !== "schedule"}>
+        <div className="feature-grid study-grid">
+          <div className="feature-left">
+            <section className="panel form-panel">
+              <div className="panel-heading">
+                <h2>規劃考試複習</h2>
+              </div>
+              <form onSubmit={generatePlan} className="form-stack">
                 <label className="field">
-                  <span>所需複習時數</span>
-                  <div className="input-suffix">
-                    <input
-                      type="number"
-                      min="0.5"
-                      max="100"
-                      step="0.5"
-                      value={hours}
-                      onChange={(event) => setHours(event.target.value)}
-                    />
-                    <span>小時</span>
-                  </div>
-                </label>
-                <label className="field">
-                  <span>每次安排時長</span>
+                  <span>課程</span>
                   <select
-                    value={sessionHours}
-                    onChange={(event) =>
-                      setSessionHours(Number(event.target.value))
-                    }
+                    id="study-course"
+                    value={activeCourseId}
+                    onChange={(event) => setCourseId(event.target.value)}
+                    disabled={!selectableCourses.length}
                   >
-                    <option value="1">1 小時</option>
-                    <option value="1.5">1.5 小時</option>
-                    <option value="2">2 小時</option>
+                    {selectableCourses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name}（{course.code}）
+                      </option>
+                    ))}
                   </select>
                 </label>
-              </div>
-              <fieldset className="period-field">
-                <legend>可安排時段</legend>
-                {periodOptions.map((period) => (
-                  <label key={period.id}>
-                    <input
-                      type="checkbox"
-                      checked={allowedPeriods.includes(period.id)}
-                      onChange={() => togglePeriod(period.id)}
-                    />
-                    <span>
-                      {period.label}{" "}
-                      <small>
-                        ({period.start}–{period.end})
-                      </small>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <button
-                className="primary-button full-width"
-                type="submit"
-                value="agent"
-                disabled={Boolean(planningMode) || safetyLoading}
-              >
-                {planningMode === "agent"
-                  ? "Agent 規劃中"
-                  : "用 Agent 產生學習計畫"}
-              </button>
-              <button
-                className="secondary-button full-width"
-                type="submit"
-                value="rules"
-                disabled={Boolean(planningMode) || safetyLoading}
-              >
-                {planningMode === "rules" ? "正在儲存" : "只用規則排程並儲存"}
-              </button>
-              <p className="agent-disclosure">
-                預覽確認後才會儲存並取代原計畫。選用 AI
-                時，系統會再檢查課表與行程，並提供學習建議。
-              </p>
-            </form>
-          </section>
-          <StudyMemoryPanel onApplyPreference={applyRememberedSessionMinutes} />
-          <section className="panel availability-panel">
-            <div className="panel-heading">
-              <h2>本週時間預覽</h2>
-              <span className="subtle">
-                {formatDate(firstDay)}–{formatDate(weekDates[6])}
-              </span>
-            </div>
-            <div className="availability-week" aria-label="本週課程與個人行程">
-              <div className="availability-week-corner">時段</div>
-              {weekDates.map((date) => (
-                <div
-                  className={`availability-week-day${date === DEMO_DATE ? " is-today" : ""}${date < DEMO_DATE ? " is-past" : ""}`}
-                  key={date}
-                >
-                  <strong>{weekdayLabel(date)}</strong>
-                  <small>{date.slice(5).replace("-", "/")}</small>
-                </div>
-              ))}
-              {periodOptions.map((period) => (
-                <React.Fragment key={period.id}>
-                  <div className="availability-week-period">
-                    <strong>{period.label}</strong>
-                    <small>{period.start}</small>
-                  </div>
-                  {weekDates.map((date) => {
-                    const occupied = weekEvents[date].filter((item) =>
-                      overlaps(
-                        { date, start: period.start, end: period.end },
-                        item,
-                      ),
-                    );
-                    return (
-                      <div
-                        className={`availability-slot${date < DEMO_DATE ? " is-past" : ""}`}
-                        key={`${period.id}-${date}`}
-                        aria-label={`${formatDate(date)}${period.label}：${occupied.length ? occupied.map((item) => `${item.title} ${item.start} 至 ${item.end}`).join("、") : date < DEMO_DATE ? "已過" : "無固定行程"}`}
-                      >
-                        {occupied.length ? (
-                          occupied.map((item) => (
-                            <span
-                              className={`availability-event tone-${item.tone || "blue"}`}
-                              key={item.id}
-                              title={`${item.title} ${item.start}–${item.end}`}
-                            >
-                              <strong>{item.title}</strong>
-                              <small>{item.start}</small>
-                            </span>
-                          ))
-                        ) : (
-                          <span className="availability-free">
-                            {date < DEMO_DATE ? "已過" : "無固定行程"}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </React.Fragment>
-              ))}
-            </div>
-            <p className="availability-mobile-caption">
-              {formatDate(DEMO_DATE)}課程與行程
-            </p>
-            <div className="availability-list">
-              {upcomingClasses.map((item) => (
-                <div key={item.id}>
-                  <span
-                    className={`availability-marker tone-${item.tone || "blue"}`}
+                <label className="field">
+                  <span>考試日期</span>
+                  <input
+                    type="date"
+                    min={addDays(DEMO_DATE, 1)}
+                    max={addDays(DEMO_DATE, 60)}
+                    value={examDate}
+                    onChange={(event) => setExamDate(event.target.value)}
                   />
-                  <strong>
-                    {item.start}–{item.end}
-                  </strong>
-                  <span>{item.title}</span>
-                  <small>{item.location}</small>
+                </label>
+                <div className="form-row">
+                  <label className="field">
+                    <span>所需複習時數</span>
+                    <div className="input-suffix">
+                      <input
+                        type="number"
+                        min="0.5"
+                        max="100"
+                        step="0.5"
+                        value={hours}
+                        onChange={(event) => setHours(event.target.value)}
+                      />
+                      <span>小時</span>
+                    </div>
+                  </label>
+                  <label className="field">
+                    <span>每次安排時長</span>
+                    <select
+                      value={sessionHours}
+                      onChange={(event) =>
+                        setSessionHours(Number(event.target.value))
+                      }
+                    >
+                      <option value="1">1 小時</option>
+                      <option value="1.5">1.5 小時</option>
+                      <option value="2">2 小時</option>
+                    </select>
+                  </label>
                 </div>
-              ))}
-            </div>
-            <p className="helper-text">
-              產生計畫會避開課程與個人行程；手動調整時也會檢查其他複習時段。
-            </p>
-          </section>
-        </div>
-        <div className="feature-right">
-          <section className="panel plan-panel">
-            <div className="panel-heading">
-              <h2>建議學習計畫</h2>
-              <span className="subtle">可逐項調整</span>
-            </div>
-            {planMessage && (
-              <p
-                className={`notice ${planMessage.includes("不足") || planMessage.includes("請") ? "notice-warning" : "notice-info"}`}
-                role="status"
-              >
-                <Icon name="alert" size={18} />
-                {planMessage}
-              </p>
-            )}
-            {studySessions.length ? (
-              <div className="study-session-list">
-                <p>
-                  已完成{" "}
-                  {studySessions.filter((s) => done.includes(s.id)).length} /{" "}
-                  {studySessions.length} 個時段
+                <fieldset className="period-field">
+                  <legend>可安排時段</legend>
+                  {periodOptions.map((period) => (
+                    <label key={period.id}>
+                      <input
+                        type="checkbox"
+                        checked={allowedPeriods.includes(period.id)}
+                        onChange={() => togglePeriod(period.id)}
+                      />
+                      <span>
+                        {period.label}{" "}
+                        <small>
+                          ({period.start}–{period.end})
+                        </small>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <button
+                  className="primary-button full-width"
+                  type="submit"
+                  value="agent"
+                  disabled={Boolean(planningMode) || safetyLoading}
+                >
+                  {planningMode === "agent"
+                    ? "整理建議中"
+                    : "預覽排程＋AI 建議"}
+                </button>
+                <button
+                  className="secondary-button full-width"
+                  type="submit"
+                  value="rules"
+                  disabled={Boolean(planningMode) || safetyLoading}
+                >
+                  {planningMode === "rules" ? "正在儲存" : "預覽排程"}
+                </button>
+                <p className="agent-disclosure">
+                  確認後取代原計畫。AI 建議會在儲存後產生。
                 </p>
-                {studySessions
-                  .slice()
-                  .sort((a, b) =>
-                    `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`),
-                  )
-                  .map((session, index) => (
-                    <div className="study-session" key={session.id}>
-                      <span className="session-number">{index + 1}</span>
-                      <div className="session-main">
-                        <strong>
-                          {formatDate(session.date)}（
-                          {weekdayLabel(session.date)}）
-                        </strong>
-                        <span>
-                          {session.start}–{session.end}・
-                          {(minutes(session.end) - minutes(session.start)) / 60}{" "}
-                          小時
-                        </span>
-                        {editingId === session.id && (
-                          <div className="session-edit">
-                            <label>
-                              日期
-                              <input
-                                type="date"
-                                value={draft.date}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...draft,
-                                    date: event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label>
-                              開始
-                              <input
-                                type="time"
-                                value={draft.start}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...draft,
-                                    start: event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label>
-                              結束
-                              <input
-                                type="time"
-                                value={draft.end}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...draft,
-                                    end: event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              className="primary-button small"
-                              onClick={() => saveEdit(session)}
-                            >
-                              儲存
-                            </button>
-                            <button
-                              type="button"
-                              className="secondary-button small"
-                              onClick={() => setEditingId(null)}
-                            >
-                              取消
-                            </button>
-                            {editError && (
-                              <p className="form-error" role="alert">
-                                {editError}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <span className="session-label">{session.title}</span>
-                      <div className="session-actions">
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={done.includes(session.id)}
-                            onChange={() => toggleDone(session.id)}
-                          />{" "}
-                          已讀完
-                        </label>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          onClick={() => startEdit(session)}
-                          aria-label={`調整第 ${index + 1} 個複習時段`}
-                        >
-                          <Icon name="edit" size={17} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          onClick={() => removeSession(session)}
-                          aria-label={`移除第 ${index + 1} 個複習時段`}
-                        >
-                          <Icon name="trash" size={17} />
-                        </button>
-                      </div>
+              </form>
+            </section>
+            <details className="panel compact-fold">
+              <summary>查看本週空檔</summary>
+              <section className="panel availability-panel">
+                <div className="panel-heading">
+                  <h2>本週時間預覽</h2>
+                  <span className="subtle">
+                    {formatDate(firstDay)}–{formatDate(weekDates[6])}
+                  </span>
+                </div>
+                <div
+                  className="availability-week"
+                  aria-label="本週課程與個人行程"
+                >
+                  <div className="availability-week-corner">時段</div>
+                  {weekDates.map((date) => (
+                    <div
+                      className={`availability-week-day${date === DEMO_DATE ? " is-today" : ""}${date < DEMO_DATE ? " is-past" : ""}`}
+                      key={date}
+                    >
+                      <strong>{weekdayLabel(date)}</strong>
+                      <small>{date.slice(5).replace("-", "/")}</small>
                     </div>
                   ))}
+                  {periodOptions.map((period) => (
+                    <React.Fragment key={period.id}>
+                      <div className="availability-week-period">
+                        <strong>{period.label}</strong>
+                        <small>{period.start}</small>
+                      </div>
+                      {weekDates.map((date) => {
+                        const occupied = weekEvents[date].filter((item) =>
+                          overlaps(
+                            { date, start: period.start, end: period.end },
+                            item,
+                          ),
+                        );
+                        return (
+                          <div
+                            className={`availability-slot${date < DEMO_DATE ? " is-past" : ""}`}
+                            key={`${period.id}-${date}`}
+                            aria-label={`${formatDate(date)}${period.label}：${occupied.length ? occupied.map((item) => `${item.title} ${item.start} 至 ${item.end}`).join("、") : date < DEMO_DATE ? "已過" : "無固定行程"}`}
+                          >
+                            {occupied.length ? (
+                              occupied.map((item) => (
+                                <span
+                                  className={`availability-event tone-${item.tone || "blue"}`}
+                                  key={item.id}
+                                  title={`${item.title} ${item.start}–${item.end}`}
+                                >
+                                  <strong>{item.title}</strong>
+                                  <small>{item.start}</small>
+                                </span>
+                              ))
+                            ) : (
+                              <span className="availability-free">
+                                {date < DEMO_DATE ? "已過" : "無固定行程"}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </div>
+                <p className="availability-mobile-caption">
+                  {formatDate(DEMO_DATE)}課程與行程
+                </p>
+                <div className="availability-list">
+                  {upcomingClasses.map((item) => (
+                    <div key={item.id}>
+                      <span
+                        className={`availability-marker tone-${item.tone || "blue"}`}
+                      />
+                      <strong>
+                        {item.start}–{item.end}
+                      </strong>
+                      <span>{item.title}</span>
+                      <small>{item.location}</small>
+                    </div>
+                  ))}
+                </div>
+                <p className="helper-text">
+                  產生計畫會避開課程與個人行程；手動調整時也會檢查其他複習時段。
+                </p>
+              </section>
+            </details>
+          </div>
+          <div className="feature-right">
+            <section className="panel plan-panel">
+              <div className="panel-heading">
+                <h2>我的複習計畫</h2>
+                <span className="subtle">可逐項調整</span>
               </div>
-            ) : (
-              <p className="empty-state">
-                尚未排定複習。填寫左側條件後產生建議時段。
-              </p>
-            )}
-          </section>
-          <AgentExplanationPanel
-            result={agentResult}
-            error={agentError}
-            isLoading={planningMode === "agent"}
-            workflow={agentWorkflow}
-          />
-          <details className="panel lab">
-            <summary>技術展示 · 提示比較、安全檢查與評分</summary>
-            {agentResult && (
-              <button
-                className="secondary-button"
-                onClick={() => {
-                  const link = document.createElement("a");
-                  link.href = URL.createObjectURL(
-                    new Blob(
-                      [JSON.stringify(agentResult.dataPackage ?? {}, null, 2)],
-                      { type: "application/json" },
-                    ),
-                  );
-                  link.download = "nutn-plan.json";
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-                }}
-              >
-                匯出排程驗證資料
+              {planMessage && (
+                <p
+                  className={`notice ${planMessage.includes("不足") || planMessage.includes("請") ? "notice-warning" : "notice-info"}`}
+                  role="status"
+                >
+                  <Icon name="alert" size={18} />
+                  {planMessage}
+                </p>
+              )}
+              {studySessions.length ? (
+                <div className="study-session-list">
+                  <p>
+                    已完成{" "}
+                    {studySessions.filter((s) => done.includes(s.id)).length} /{" "}
+                    {studySessions.length} 個時段
+                  </p>
+                  {studySessions
+                    .slice()
+                    .sort((a, b) =>
+                      `${a.date}${a.start}`.localeCompare(
+                        `${b.date}${b.start}`,
+                      ),
+                    )
+                    .map((session, index) => (
+                      <div className="study-session" key={session.id}>
+                        <span className="session-number">{index + 1}</span>
+                        <div className="session-main">
+                          <strong>
+                            {formatDate(session.date)}（
+                            {weekdayLabel(session.date)}）
+                          </strong>
+                          <span>
+                            {session.start}–{session.end}・
+                            {(minutes(session.end) - minutes(session.start)) /
+                              60}{" "}
+                            小時
+                          </span>
+                          {editingId === session.id && (
+                            <div className="session-edit">
+                              <label>
+                                日期
+                                <input
+                                  type="date"
+                                  value={draft.date}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      date: event.target.value,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                開始
+                                <input
+                                  type="time"
+                                  value={draft.start}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      start: event.target.value,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                結束
+                                <input
+                                  type="time"
+                                  value={draft.end}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      end: event.target.value,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="primary-button small"
+                                onClick={() => saveEdit(session)}
+                              >
+                                儲存
+                              </button>
+                              <button
+                                type="button"
+                                className="secondary-button small"
+                                onClick={() => setEditingId(null)}
+                              >
+                                取消
+                              </button>
+                              {editError && (
+                                <p className="form-error" role="alert">
+                                  {editError}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <span className="session-label">{session.title}</span>
+                        <div className="session-actions">
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={done.includes(session.id)}
+                              onChange={() => toggleDone(session.id)}
+                            />{" "}
+                            已讀完
+                          </label>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            onClick={() => startEdit(session)}
+                            aria-label={`調整第 ${index + 1} 個複習時段`}
+                          >
+                            <Icon name="edit" size={17} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            onClick={() => removeSession(session)}
+                            aria-label={`移除第 ${index + 1} 個複習時段`}
+                          >
+                            <Icon name="trash" size={17} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <p className="empty-state">
+                  尚未安排複習。選好科目和考試日期後，先預覽時段。
+                </p>
+              )}
+            </section>
+            <AgentExplanationPanel
+              result={agentResult}
+              error={agentError}
+              isLoading={planningMode === "agent"}
+              workflow={agentWorkflow}
+            />
+            <details className="panel lab">
+              <summary>技術展示</summary>
+              <button type="button" className="text-link" onClick={onEvidence}>
+                資料證據
               </button>
-            )}
-            <ContextOptimizationPanel
-              result={contextComparison}
-              error={contextComparisonError}
-              isLoading={contextComparisonLoading}
-              onCompare={compareContexts}
-              canCompare={Boolean(lastAgentRequest && agentResult)}
-            />
-            <StudySafetyPanel
-              result={safetyResult}
-              error={safetyError}
-              isLoading={safetyLoading}
-              onInspect={inspectCurrentSafety}
-              onDemoAttack={runSafetyAttackDemo}
-            />
-            <StudyBenchmarkPanel
-              result={benchmarkResult}
-              error={benchmarkError}
-              isLoading={benchmarkLoading}
-              onRun={runBenchmark}
-            />
-          </details>
-          <section className="panel study-summary-panel">
-            <div className="panel-heading">
-              <h2>時數摘要</h2>
-            </div>
-            <div className="study-numbers">
-              <div>
-                <span>已安排</span>
-                <strong>
-                  {scheduledHours} <small>小時</small>
-                </strong>
-              </div>
-              <div>
-                <span>目標</span>
-                <strong>
-                  {hours || 0} <small>小時</small>
-                </strong>
-              </div>
-            </div>
-            <div className="progress-track">
-              <span
-                style={{
-                  width: `${Math.min(100, hours > 0 ? (scheduledHours / Number(hours)) * 100 : 0)}%`,
-                }}
+              {agentResult && (
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    const link = document.createElement("a");
+                    link.href = URL.createObjectURL(
+                      new Blob(
+                        [
+                          JSON.stringify(
+                            agentResult.dataPackage ?? {},
+                            null,
+                            2,
+                          ),
+                        ],
+                        { type: "application/json" },
+                      ),
+                    );
+                    link.download = "nutn-plan.json";
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                  }}
+                >
+                  匯出排程驗證資料
+                </button>
+              )}
+              <ContextOptimizationPanel
+                result={contextComparison}
+                error={contextComparisonError}
+                isLoading={contextComparisonLoading}
+                onCompare={compareContexts}
+                canCompare={Boolean(lastAgentRequest && agentResult)}
               />
-            </div>
-            <p className="helper-text">
-              這是根據示範課表計算的建議。請確認安排是否符合實際情況。
-            </p>
-          </section>
+              <StudySafetyPanel
+                result={safetyResult}
+                error={safetyError}
+                isLoading={safetyLoading}
+                onInspect={inspectCurrentSafety}
+                onDemoAttack={runSafetyAttackDemo}
+              />
+              <StudyBenchmarkPanel
+                result={benchmarkResult}
+                error={benchmarkError}
+                isLoading={benchmarkLoading}
+                onRun={runBenchmark}
+              />
+            </details>
+            {studyPlan && (
+              <section className="panel study-summary-panel">
+                <div className="panel-heading">
+                  <h2>時數摘要</h2>
+                </div>
+                <div className="study-numbers">
+                  <div>
+                    <span>已安排</span>
+                    <strong>
+                      {scheduledHours} <small>小時</small>
+                    </strong>
+                  </div>
+                  <div>
+                    <span>目標</span>
+                    <strong>
+                      {studyPlan.target_minutes / 60} <small>小時</small>
+                    </strong>
+                  </div>
+                </div>
+                <div className="progress-track">
+                  <span
+                    style={{
+                      width: `${Math.min(100, studyPlan.target_minutes > 0 ? ((scheduledHours * 60) / studyPlan.target_minutes) * 100 : 0)}%`,
+                    }}
+                  />
+                </div>
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </>

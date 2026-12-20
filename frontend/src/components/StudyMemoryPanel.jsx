@@ -105,7 +105,7 @@ export default function StudyMemoryPanel({ onApplyPreference }) {
           </p>
         </div>
         <span className={`memory-state is-${record ? "active" : "empty"}`}>
-          {record ? `v${record.version} 有效` : "未保存"}
+          {record ? "已保存" : "未保存"}
         </span>
       </div>
       <div className="memory-controls">
@@ -147,20 +147,8 @@ export default function StudyMemoryPanel({ onApplyPreference }) {
       {record && (
         <dl className="memory-evidence">
           <div>
-            <dt>來源</dt>
-            <dd>使用者於智慧學習頁確認</dd>
-          </div>
-          <div>
-            <dt>Owner</dt>
-            <dd>{record.owner}</dd>
-          </div>
-          <div>
             <dt>到期</dt>
             <dd>{formatExpiry(record.expiresAt)}</dd>
-          </div>
-          <div>
-            <dt>ID</dt>
-            <dd>{record.id}</dd>
           </div>
         </dl>
       )}

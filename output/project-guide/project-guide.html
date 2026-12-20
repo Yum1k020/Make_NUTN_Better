@@ -1,0 +1,83 @@
+<div id="nutn-guide">
+  <style>
+    #nutn-guide .guide-head {padding: 8px 100px 16px 0;}
+    #nutn-guide .guide-section {margin-top: 22px;}
+    #nutn-guide .guide-flow {display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:24px 0;}
+    #nutn-guide .guide-node {display:flex; flex-direction:column; gap:6px; min-width:110px; flex:1;}
+    #nutn-guide .guide-caption {color:var(--muted-foreground);}
+    #nutn-guide .guide-arrow {color:var(--muted-foreground);}
+    #nutn-guide .guide-detail {margin-top:12px;}
+    #nutn-guide .guide-files {overflow-wrap:anywhere; margin-top:16px;}
+    #nutn-guide .guide-files code {white-space:normal;}
+    #nutn-guide .guide-lane {padding:12px 0; border-bottom:1px solid var(--border);}
+    #nutn-guide .guide-lane-label {display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+    #nutn-guide .guide-position {display:flex; gap:6px; margin:16px 0;}
+    #nutn-guide .guide-position span {height:5px;flex:1;background:var(--muted);}
+    #nutn-guide .guide-position span.done {background:var(--viz-series-1);}
+    #nutn-guide [hidden] {display:none!important;}
+    #nutn-guide h2,#nutn-guide h3 {margin:0 0 10px;}
+    #nutn-guide .guide-controls {margin-top:16px;}
+    #nutn-guide .guide-status {margin-top:12px;}
+    @media(max-width:480px){#nutn-guide .guide-flow {gap:8px;} #nutn-guide .guide-node {min-width:95px;} #nutn-guide .guide-head {padding-right:85px;}}
+  </style>
+  <div class="guide-head"><h2>看懂你的專案</h2><span class="text-small guide-caption">架構導覽 · 依已讀取的 7 個分支 · 非實際執行畫面</span></div>
+  <div class="viz-controls" aria-label="導覽內容">
+    <button type="button" class="btn" data-view="overview" aria-pressed="true">① 先看全貌</button>
+    <button type="button" class="btn" data-view="branches" aria-pressed="false">② 逐條看分支</button>
+    <button type="button" class="btn" data-view="flow" aria-pressed="false">③ 跟著資料走</button>
+    <button type="button" class="btn" data-view="integration" aria-pressed="false">④ 我要整合什麼</button>
+  </div>
+  <div id="ng-content" class="guide-section" aria-live="polite"></div>
+  <div class="text-small guide-caption guide-status">實線箭頭＝已存在的程式流程；「未串接」＝目前沒有接通。未重新執行測試。</div>
+</div>
+<script>
+(()=>{
+ const root=document.getElementById('nutn-guide'), content=root.querySelector('#ng-content');
+ const branches=[
+ {name:'main',title:'穩定基礎',status:'有前端、有後端，兩者尚未串接',nodes:['React 畫面','瀏覽器儲存'],other:'Flask API → 業務規則 → SQLite（獨立運作）',detail:'課表、待辦、行程、排程、畢業進度的基礎都在這裡。前端仍用示範資料。',files:['frontend/src/App.jsx','backend/app/planner.py','backend/app/db.py'],setup:'前端：npm run dev ｜ 後端：scripts/run-backend.sh（先安裝與初始化）'},
+ {name:'develop',title:'整合的集合點',status:'程式目前與 main 相同',nodes:['功能分支','develop','main'],other:'上方是約定的合併方向，不是服務資料流。',detail:'之後完成的功能先整合到 develop，整體驗證後才合回 main。',files:['README.md'],setup:'執行方式與 main 相同'},
+ {name:'codex/frontend-week03-gate',title:'你剛才看到的網站',status:'目前所在分支；未接 Flask',nodes:['React 畫面','Node Agent API','OpenAI'],other:'排程由 JavaScript 規則計算；結果保存在 localStorage。',detail:'包含頁面與資料證據展示。AI 負責解釋排程；這條分支本身沒有 Flask 後端。',files:['frontend/src/App.jsx','frontend/src/components/StudyPlanner.jsx','frontend/server/studyAgent.js'],setup:'Node.js 22+ ｜ npm run dev ｜ AI 需要根目錄 OPENAI_API_KEY'},
+ {name:'feature/c-study-scheduler',title:'早期排程計算器',status:'獨立 Python 模組',nodes:['可用時間','Python 排程','建議時段'],other:'沒有 HTTP 入口，也不寫資料庫。',detail:'輸入考試日期、需要幾分鐘與忙碌時段，找出可安排的複習時間。是否有獨有功能仍待比對。',files:['C_scheduler_push/backend/scheduler.py','C_scheduler_push/tests/test_scheduler.py'],setup:'Python 函式與 pytest；不是另一個網站'},
+ {name:'feature/agentic-weeks02-04',title:'把排程變成工具',status:'獨立實驗流程；未接 React',nodes:['FastAPI / 工具','Python 排程','JSON 保存'],other:'另有畢業資料檢索、Gemini 工具呼叫與 MCP 示範。',detail:'FastAPI 提供排程 API；Week 04 工具另外提供預覽、確認與保存。保存到 JSON，不是 Flask 的 SQLite。',files:['backend/week02_api.py','backend/week03_retrieval.py','backend/week04_tools.py'],setup:'Python + 額外 requirements ｜ Gemini live 才需 GEMINI_API_KEY'},
+ {name:'feature/agentic-week05-langgraph',title:'讓排程能等你確認',status:'接續 Week 02–04；未接前端按鈕',nodes:['預覽','等待確認','保存 / 拒絕'],other:'流程進度 → SQLite checkpoint；實際排程 → JSON。',detail:'LangGraph 管理暫停與恢復。同一流程可以隔一次程序再接續，確認後才保存。',files:['backend/week05_langgraph.py','backend/week04_tools.py','week05/run_demo.py'],setup:'LangGraph 1.2.15 ｜ start / resume YES ｜ 這段不需要 LLM'},
+ {name:'codex/week05-graduation-langgraph',title:'整理畢業計算步驟',status:'已接 Flask API；前端尚未接',nodes:['讀規則','學分分配','條件檢查','結果'],other:'GRADUATION_ENGINE：預設 legacy，可切到 langgraph。',detail:'用 LangGraph 編排既有畢業計算。唯讀、不需 AI，也不是前一條分支的確認保存流程。',files:['backend/app/graduation_workflow.py','backend/app/planner_graduation.py'],setup:'LangGraph 1.0.3 ｜ Flask ｜ 仍沿用後端舊規則快照'}
+ ];
+ const overview=[
+ {title:'網站畫面',sub:'你點得到的按鈕',detail:'React 顯示課表、待辦、行程與畢業頁面。目前大多數資料存在你的瀏覽器。',branch:2},
+ {title:'資料後端',sub:'保存與查詢資料',detail:'Flask 提供課程、待辦、行程等 API，資料保存在 SQLite。前端目前還沒向它讀寫。',branch:0},
+ {title:'AI 與流程',sub:'說明、確認與接續',detail:'OpenAI 解釋排程；Python 分支提供工具與確認流程。它們還沒有共用同一條保存路徑。',branch:5}
+ ];
+ const steps=[
+ ['填寫複習需求','使用者 → 智慧學習','選擇考試日期、需要幾小時、上午或下午等可用時段。','frontend/src/components/StudyPlanner.jsx'],
+ ['先算好並保存','JavaScript 規則 → App → localStorage','瀏覽器先算出不衝突的時段，立刻更新畫面並保存；尚未等 AI 回答。','frontend/src/lib/planner.js · frontend/src/App.jsx'],
+ ['向伺服器請求說明','瀏覽器 → /api/study-agent/run','把規劃資料送給 Vite 的 Node 接口。這不是 Flask API。','frontend/src/lib/studyAgentClient.js · frontend/server/studyAgentMiddleware.js'],
+ ['AI 說明規則結果','Node 規則 → Agent 工具 → OpenAI','伺服器使用相同 JavaScript 排程與示範課表；Agent 取得工具結果後產生說明。','frontend/server/studyAgent.js'],
+ ['回到畫面','API 回應 → 比對 → 顯示說明','排程一致才採用回應；失敗時保留已算好的規則排程。資料仍在瀏覽器，沒有寫進 Flask。','frontend/src/components/StudyPlanner.jsx']
+ ];
+ const tasks=[
+ {title:'先讓畫面接上資料',nodes:['React','Flask API','SQLite'],detail:'新增 API 資料層與格式轉換，讓待辦／行程能從後端讀取與保存。',check:'驗證：新增、修改、刪除，重新整理及重啟後仍一致。',files:'App.jsx、ItemDialog.jsx、前端 API client、Flask 資源 API'},
+ {title:'統一排程與保存',nodes:['預覽','使用者確認','保存到後端'],detail:'先選定主要排程規則，再接入確認流程；目前前端立即保存，Python 流程則等待確認。',check:'驗證：不衝突、時數不足、拒絕不保存、重送不重複。',files:'StudyPlanner.jsx、planner.js、Flask 排程 API、week04_tools.py、week05_langgraph.py'},
+ {title:'接上畢業結果',nodes:['畢業畫面','Flask 計算','規則 / 修課紀錄'],detail:'前端 128 學分示範改讀後端結果；新版認列政策遷移另列工作，不能只換 JSON。',check:'驗證：缺資料顯示待確認、缺項一致、規劃課程不算已得學分。',files:'GraduationProgress.jsx、planner_graduation.py、畢業規則資料'},
+ {title:'整理相依與驗證',nodes:['選定版本','回歸測試','合回 develop'],detail:'兩個 LangGraph 分支固定不同版本；先統一或隔離環境，再確認所有既有案例。',check:'驗證：前端建置、Node 測試、Flask 測試、LangGraph 恢復與畢業對照。',files:'package-lock.json、Python requirements、tests、整合文件'}
+ ];
+ let state={view:'overview',branch:2,node:0,step:0,task:0};
+ function restore(s){const p=s?.privateContent;if(!p)return; if(['overview','branches','flow','integration'].includes(p.view))state.view=p.view; for(const [k,max] of [['branch',6],['node',2],['step',4],['task',3]])if(Number.isInteger(p[k])&&p[k]>=0&&p[k]<=max)state[k]=p[k];}
+ function save(){if(window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{view:state.view,branch:branches[state.branch].name,step:state.step+1,integrationTask:tasks[state.task].title},privateContent:{...state}}).catch(()=>{});}
+ function flow(nodes){return '<div class="guide-flow">'+nodes.map((n,i)=>(i?'<span class="guide-arrow" aria-hidden="true">→</span>':'')+'<div class="guide-node"><span>'+n+'</span></div>').join('')+'</div>';}
+ function files(items){return '<details class="guide-files"><summary>想看程式位置</summary>'+items.map(x=>'<div><code>'+x+'</code></div>').join('')+'</details>';}
+ function render(){root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===state.view)));
+ if(state.view==='overview'){
+ content.innerHTML='<h3>先記住三個部分</h3><div class="viz-grid">'+overview.map((n,i)=>'<button class="btn" type="button" data-node="'+i+'" aria-pressed="'+(i===state.node)+'">'+n.title+'</button>').join('')+'</div><div class="guide-flow"><div class="guide-node">網站畫面<small class="guide-caption">React</small></div><span class="guide-arrow">⋯ 未串接 ⋯</span><div class="guide-node">資料後端<small class="guide-caption">Flask + SQLite</small></div></div><div class="card"><h3>'+overview[state.node].sub+'</h3><div>'+overview[state.node].detail+'</div><div class="guide-controls"><button type="button" class="btn" data-open="'+overview[state.node].branch+'">看對應分支 →</button></div></div><div class="guide-lane"><span class="viz-badge">已接通</span> 前端 → Node Agent API → OpenAI</div><div class="guide-lane"><span class="viz-badge">未串接</span> 前端 ↔ Python 確認／保存流程</div>';
+ }else if(state.view==='branches'){
+ const b=branches[state.branch];content.innerHTML='<label class="form-label">選一條分支<select class="form-select" id="ng-branch">'+branches.map((v,i)=>'<option value="'+i+'" '+(i===state.branch?'selected':'')+'>'+v.title+' · '+v.name+'</option>').join('')+'</select></label><div class="guide-section"><h3>'+b.title+'</h3><span class="viz-badge">'+b.status+'</span>'+flow(b.nodes)+'<div>'+b.other+'</div><div class="guide-detail">'+b.detail+'</div>'+files(b.files)+'<div class="text-small guide-caption guide-detail">'+b.setup+'</div></div>';
+ }else if(state.view==='flow'){
+ const s=steps[state.step];content.innerHTML='<h3>一次「產生學習計畫」</h3><div class="text-small guide-caption">目前前端分支的實際邏輯 · 說明動畫，不會呼叫 AI</div><div class="guide-position">'+steps.map((_,i)=>'<span class="'+(i<=state.step?'done':'')+'"></span>').join('')+'</div><div class="card"><span class="text-small">步驟 '+(state.step+1)+' / 5</span><h3>'+s[0]+'</h3><div class="guide-flow">'+s[1]+'</div><div>'+s[2]+'</div>'+files([s[3]])+'</div><div class="viz-controls guide-controls"><button type="button" class="btn" data-step="-1" '+(state.step===0?'disabled':'')+'>← 上一步</button><button type="button" class="btn btn-primary" data-step="1" '+(state.step===4?'disabled':'')+'>下一步 →</button></div>';
+ }else{
+ const t=tasks[state.task];content.innerHTML='<h3>整合就是把這些接起來</h3><label class="form-label">建議工作順序<select class="form-select" id="ng-task">'+tasks.map((v,i)=>'<option value="'+i+'" '+(i===state.task?'selected':'')+'>'+(i+1)+'. '+v.title+'</option>').join('')+'</select></label>'+flow(t.nodes)+'<div class="card"><div>'+t.detail+'</div><div class="guide-detail">'+t.check+'</div>'+files([t.files])+'</div><div class="text-small guide-caption guide-detail">建議目標，尚未實作。工作基底：develop；前端／後端資料契約需先對齊。</div>';
+ }
+ }
+ root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.view)state.view=b.dataset.view;else if(b.dataset.node!==undefined)state.node=+b.dataset.node;else if(b.dataset.open!==undefined){state.branch=+b.dataset.open;state.view='branches';}else if(b.dataset.step)state.step=Math.max(0,Math.min(4,state.step+Number(b.dataset.step)));else return;render();save();});
+ root.addEventListener('change',e=>{if(e.target.id==='ng-branch')state.branch=+e.target.value;else if(e.target.id==='ng-task')state.task=+e.target.value;else return;render();save();});
+ restore(window.openai?.widgetState);render();window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState){restore(e.detail.globals.widgetState);render();}});
+})();
+</script>

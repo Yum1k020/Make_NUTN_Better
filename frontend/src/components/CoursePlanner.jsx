@@ -119,23 +119,12 @@ export default function CoursePlanner({
       <header className="page-header curriculum-header">
         <div>
           <div className="title-line">
-            <h1>115 學年度修課規劃</h1>
-            <span className="academic-year-badge">
-              {rule?.rule_set_id || "規則載入中"}
-            </span>
+            <h1>修課規劃</h1>
+            <span className="academic-year-badge">115 學年度</span>
           </div>
-          <p>課程資料、規劃清單與已修紀錄都由 Flask／SQLite 提供。</p>
+          <p>加入清單的課程不計入已取得學分。</p>
         </div>
       </header>
-
-      <div className="curriculum-source-banner">
-        <Icon name="check" size={20} />
-        <div>
-          <strong>後端整合規格：{rule?.backend_status || "讀取中"}</strong>
-          <p>規劃課程不等於已取得或已認列學分。</p>
-        </div>
-      </div>
-
       <RequirementOverview rule={rule} />
 
       <div className="feature-grid courses-grid curriculum-grid">
@@ -143,7 +132,7 @@ export default function CoursePlanner({
           <section className="panel course-catalog-panel">
             <div className="course-catalog-heading">
               <div>
-                <h2>115 後端課程目錄</h2>
+                <h2>課程目錄</h2>
                 <span>
                   必修 {requiredCount} 門；專業選修 {electiveCount} 門
                 </span>
@@ -216,7 +205,7 @@ export default function CoursePlanner({
                 );
               })}
               {!visibleCourses.length && (
-                <p className="empty-state">後端沒有符合條件的 115 課程。</p>
+                <p className="empty-state">找不到符合條件的課程。</p>
               )}
             </div>
           </section>
@@ -243,8 +232,7 @@ export default function CoursePlanner({
         <div className="feature-right curriculum-side">
           <section className="panel planned-panel">
             <div className="panel-heading">
-              <h2>我的 115 修課清單</h2>
-              <span className="subtle">後端 SQLite</span>
+              <h2>我的修課清單</h2>
             </div>
             {planned.length ? (
               <div className="planned-list">
@@ -278,7 +266,7 @@ export default function CoursePlanner({
 
           <section className="panel requirement-detail-panel">
             <div className="panel-heading">
-              <h2>後端已修紀錄</h2>
+              <h2>已修紀錄</h2>
               <span className="academic-year-mini">115</span>
             </div>
             {enrollments.length ? (
@@ -293,18 +281,15 @@ export default function CoursePlanner({
                 ))}
               </ul>
             ) : (
-              <p className="empty-state">目前沒有後端已修紀錄。</p>
+              <p className="empty-state">目前沒有已修紀錄。</p>
             )}
           </section>
 
           <section className="panel source-panel">
-            <div className="panel-heading">
-              <h2>資料界線</h2>
-            </div>
-            <p>{rule?.verification_scope}</p>
-            <p>
-              共同認列範圍尚未提供時，已修課程會保留為待確認，不會自動算入畢業學分。
-            </p>
+            <details>
+              <summary>學分如何認列？</summary>
+              <p>共同認列範圍尚未提供，已修課程會保留為待確認。</p>
+            </details>
           </section>
         </div>
       </div>

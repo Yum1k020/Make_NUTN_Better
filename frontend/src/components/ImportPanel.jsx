@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-export default function ImportPanel() {
+export default function ImportPanel({ onExport }) {
   const [message, setMessage] = useState("");
   async function submit(e) {
     e.preventDefault();
@@ -23,8 +23,12 @@ export default function ImportPanel() {
     }
   }
   return (
-    <details className="panel lab">
-      <summary>匯入課表、修課紀錄與待辦</summary>
+    <details className="calendar-files">
+      <summary>匯入與匯出</summary>
+      <button type="button" className="secondary-button" onClick={onExport}>
+        匯出本週行事曆 (.ics)
+      </button>
+      <h3>匯入課表、修課與待辦</h3>
       <form className="form-stack" onSubmit={submit}>
         <p>使用課程目錄中的代碼。若任一筆不符合規則，整批取消。</p>
         <a download href="/sample.json">

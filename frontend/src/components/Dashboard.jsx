@@ -1,3 +1,4 @@
+import ImportPanel from "./ImportPanel.jsx";
 import React, { useState } from "react";
 import Icon from "./Icon.jsx";
 import {
@@ -311,7 +312,6 @@ export default function Dashboard({
             <span className="header-date">
               {formatDate(selectedDate)} {weekdayLabel(selectedDate)}
             </span>
-            <span className="demo-badge">示範資料</span>
           </div>
         </div>
         <div className="header-actions">
@@ -353,10 +353,8 @@ export default function Dashboard({
             >
               回到今天
             </button>
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() =>
+            <ImportPanel
+              onExport={() =>
                 downloadCalendar({
                   dates,
                   weeklyClasses,
@@ -364,9 +362,7 @@ export default function Dashboard({
                   studySessions,
                 })
               }
-            >
-              匯出本週行事曆
-            </button>
+            />
           </div>
           <div className="calendar-toolbar">
             <div className="calendar-range">
@@ -615,14 +611,14 @@ export default function Dashboard({
           </div>
           <p>
             {graduationProgress
-              ? `後端規則：${graduationProgress.rule_set_id}・${
+              ? `${
                   graduationProgress.overall_status === "met"
                     ? "已達標"
                     : graduationProgress.overall_status === "not_met"
                       ? "未達標"
                       : "待確認"
                 }`
-              : "正在從後端讀取畢業規則與已修紀錄"}
+              : "正在讀取畢業進度"}
           </p>
           <Icon name="right" size={18} className="summary-arrow" />
         </button>

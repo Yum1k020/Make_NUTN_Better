@@ -46,6 +46,7 @@ export default function StudyProactivePanel({
   personalEvents,
   weeklyClasses,
   onReview,
+  expanded,
 }) {
   const [enabled, setEnabled] = useState(() => readStored(ENABLE_KEY, false));
   const [feedback, setFeedback] = useState(() => readStored(STORAGE_KEY, {}));
@@ -105,14 +106,13 @@ export default function StudyProactivePanel({
   }
 
   const show = enabled && isNewSuggestion(result, feedback);
+  if (!expanded && !show && !error) return null;
   return (
     <section className="panel agent-explanation-panel">
       <div className="panel-heading">
         <div>
-          <h2>主動式學習提醒｜Week 13</h2>
-          <p className="subtle">
-            啟用後在智慧學習頁自動檢查，每分鐘一次；不會自動修改排程。
-          </p>
+          <h2>考前提醒</h2>
+          <p className="subtle">停留在此頁時，每分鐘檢查一次。</p>
         </div>
         <button type="button" className="secondary-button" onClick={toggle}>
           {enabled ? "暫停提醒" : "啟用提醒"}
@@ -145,10 +145,6 @@ export default function StudyProactivePanel({
                   {result.suggestedSlot.endsAt.slice(11, 16)}
                 </p>
               )}
-              <small>
-                介入效用 {result.utility.interrupt}，等待效用{" "}
-                {result.utility.wait}。規則估計，非校準模型機率。
-              </small>
               <div className="safety-actions">
                 <button
                   type="button"

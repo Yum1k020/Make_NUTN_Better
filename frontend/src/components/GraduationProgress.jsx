@@ -125,14 +125,11 @@ export default function GraduationProgress({
       <header className="page-header">
         <div>
           <div className="title-line">
-            <h1>{rule?.admission_year || 115} 學年度畢業進度</h1>
+            <h1>畢業進度</h1>
             <span className="academic-year-badge">
-              {rule?.rule_set_id || "規則讀取中"}
+              {rule?.admission_year || 115} 學年度
             </span>
           </div>
-          <p>
-            依目前使用者紀錄與啟用規則，逐項確認已完成、未完成與待確認事項。
-          </p>
         </div>
         <button
           className="secondary-button"
@@ -178,7 +175,6 @@ export default function GraduationProgress({
             {rule?.program_requirements?.minimum_completed_programs ?? "—"} 個
           </strong>
         </div>
-        <p>{rule?.verification_scope}</p>
       </section>
       <button
         className="text-link"
@@ -208,9 +204,8 @@ export default function GraduationProgress({
               <p>已取得 {displayValue(progress.earned_credits)} 學分</p>
             </div>
             <div>
-              <strong>目前適用規則</strong>
-              <p>{progress.rule_set_id || "尚未選定"}</p>
-              <small>{progress.verification_scope}</small>
+              <strong>待確認的學分會保留</strong>
+              <p>正式資格以校方審核為準。</p>
             </div>
           </section>
           <section className="panel graduation-checks">
@@ -238,9 +233,6 @@ export default function GraduationProgress({
                   }[check.unit] || check.unit}
                   ）
                 </p>
-                <small>
-                  依據：{progress.rule_set_id}:{check.check_id}
-                </small>
                 {rule?.planning_courses?.length > 0 &&
                   check.status !== "met" &&
                   ["required_courses", "department_elective"].includes(
@@ -289,7 +281,7 @@ export default function GraduationProgress({
           <section className="panel graduation-section">
             <h2>規劃中的課程</h2>
             <p>
-              後端紀錄有 {plannedCourseIds.length} 門規劃課程。
+              共 {plannedCourseIds.length} 門規劃課程。
               規劃中或修習中課程不計入已取得學分。
             </p>
             <button className="text-link" onClick={() => onNavigate("courses")}>
@@ -297,7 +289,7 @@ export default function GraduationProgress({
             </button>
           </section>
           <section className="panel graduation-section">
-            <h2>後端已修紀錄</h2>
+            <h2>已修紀錄</h2>
             {enrollments.length ? (
               <ul>
                 {enrollments.map((enrollment) => (
@@ -305,7 +297,7 @@ export default function GraduationProgress({
                     {enrollment.course_snapshot.name}・
                     {enrollment.enrollment_status === "finished"
                       ? enrollment.passed
-                        ? "已通過，認列狀態依 v2 規則檢查"
+                        ? "已通過，認列結果見畢業條件"
                         : "未通過"
                       : "修習中"}
                   </li>
@@ -333,10 +325,7 @@ export default function GraduationProgress({
                   ? "產生合成測試說明"
                   : "產生說明"}
             </button>
-            <p>
-              說明最多保留 5 分鐘；每 15
-              秒及回到頁面時重查來源。重新整理或新工作階段會清除說明。
-            </p>
+            <p>說明保留 5 分鐘，資料變動後需重新產生。</p>
             {memoryReason && (
               <p role="status">{VALIDITY_MESSAGES[memoryReason]}</p>
             )}
@@ -379,7 +368,7 @@ export default function GraduationProgress({
             )}
           </section>
           <p className="graduation-disclaimer">
-            本頁呈現本次啟用的專案規則檢查結果，正式畢業資格以校方審核為準。待確認資料不視為零或已達標。
+            待確認項目不計為零，也不視為達標。
           </p>
         </>
       )}

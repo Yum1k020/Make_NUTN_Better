@@ -16,8 +16,7 @@ function initialMessages() {
       id: "advisor-welcome",
       role: "assistant",
       localOnly: true,
-      content:
-        "嗨，我是 AI 學習顧問。告訴我科目、想在幾天內完成，以及每天能投入多久，我會幫你拆成可執行的方法。",
+      content: "還有多久要考試？只剩 45 分鐘也可以。",
     },
   ];
 }
@@ -60,7 +59,7 @@ function StrategyCard({ strategy, plannerDraft, onApplyDraft }) {
           className="secondary-button advisor-apply-button"
           onClick={() => onApplyDraft(plannerDraft)}
         >
-          套用到規則排程表單
+          帶入複習排程
           <Icon name="right" size={16} />
         </button>
       ) : (
@@ -118,7 +117,7 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
           role: "assistant",
           localOnly: true,
           content: budget.text,
-          guide: true,
+          guide: budget,
           draft: budget.draft,
         },
       ]);
@@ -156,7 +155,11 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
           ? requestError.message
           : String(requestError);
       setError(
-        requestError?.code ? `${message}（${requestError.code}）` : message,
+        requestError?.code === "OPENAI_API_KEY_NOT_CONFIGURED"
+          ? budget
+            ? "目前使用本機建議，AI 顧問尚未啟用。"
+            : "AI 顧問尚未啟用。輸入剩餘時間，例如「只剩 90 分鐘」，即可取得本機建議。"
+          : message,
       );
     } finally {
       setIsLoading(false);
@@ -183,9 +186,7 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
             <h2 id="advisor-title">AI 學習顧問</h2>
             <span className="agent-framework-badge">對話模式</span>
           </div>
-          <p className="subtle">
-            先討論讀書方法，再由你決定是否套用到安全排程。
-          </p>
+          <p className="subtle">輸入科目和剩餘時間，取得分段建議。</p>
         </div>
         <button
           type="button"
@@ -213,7 +214,25 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
                       : "你"}
                 </span>
                 <div className="advisor-message-bubble">
-                  <p style={{ whiteSpace: "pre-line" }}>{message.content}</p>
+                  {message.guide ? (
+                    <div className="sprint-guide">
+                      <strong>{message.guide.heading}</strong>
+                      {message.guide.dailySteps.map((steps, index) => (
+                        <div key={index}>
+                          {message.guide.days > 1 && (
+                            <strong>第 {index + 1} 天</strong>
+                          )}
+                          <ol>
+                            {steps.map((step, k) => (
+                              <li key={k}>{step}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ whiteSpace: "pre-line" }}>{message.content}</p>
+                  )}
                   {message.draft && (
                     <button
                       className="secondary-button"
@@ -250,7 +269,7 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
               role="alert"
             >
               <Icon name="alert" size={18} />
-              {error} 你仍可使用下方的規則排程功能。
+              {error}
             </p>
           )}
 
@@ -308,9 +327,7 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
           </div>
           <div className="advisor-safety-note">
             <Icon name="check" size={16} />
-            <span>
-              AI 只提供方法與草稿；課表衝突、時段與儲存仍由原規則檢查。
-            </span>
+            <span>套用建議後，請先預覽，再確認儲存。</span>
           </div>
         </aside>
       </div>

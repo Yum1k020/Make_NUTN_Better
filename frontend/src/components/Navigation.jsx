@@ -6,7 +6,6 @@ export const pages = [
   { id: "study", label: "智慧學習", icon: "book" },
   { id: "courses", label: "修課規劃", icon: "list" },
   { id: "graduation", label: "畢業進度", icon: "graduation" },
-  { id: "evidence", label: "資料證據", icon: "check" },
 ];
 
 export function Sidebar({ activePage, onNavigate }) {
@@ -23,7 +22,7 @@ export function Sidebar({ activePage, onNavigate }) {
         </span>
         <span>
           <strong>南大拾光</strong>
-          <small>115 學年度學生規劃系統</small>
+          <small>NUTN · 學生規劃</small>
         </span>
       </button>
       <nav aria-label="主要功能" className="side-nav">
@@ -41,9 +40,7 @@ export function Sidebar({ activePage, onNavigate }) {
         ))}
       </nav>
       <p className="sidebar-note">
-        資料基準：115 學年度
-        <br />
-        本機示範版
+        115 學年度 · {window.studyAccount?.name ? "個人帳號" : "示範模式"}
       </p>
     </aside>
   );

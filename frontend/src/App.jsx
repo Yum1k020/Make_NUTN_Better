@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import ImportPanel from "./components/ImportPanel.jsx";
+
 import Dashboard from "./components/Dashboard.jsx";
 import StudyPlanner from "./components/StudyPlanner.jsx";
 import CoursePlanner from "./components/CoursePlanner.jsx";
@@ -320,17 +320,18 @@ export default function App() {
             {window.studyAccount.name} · 登出
           </button>
         )}
-        <div
-          className={`notice ${backendState.status === "error" ? "notice-warning" : "notice-info"}`}
-          role={backendState.status === "error" ? "alert" : "status"}
-        >
-          <Icon
-            name={backendState.status === "error" ? "alert" : "check"}
-            size={18}
-          />
-          {backendState.message}
-        </div>
-        {activePage === "dashboard" && <ImportPanel />}
+        {backendState.status !== "ready" && (
+          <div
+            className={`notice ${backendState.status === "error" ? "notice-warning" : "notice-info"}`}
+            role={backendState.status === "error" ? "alert" : "status"}
+          >
+            <Icon
+              name={backendState.status === "error" ? "alert" : "check"}
+              size={18}
+            />
+            {backendState.message}
+          </div>
+        )}
         {activePage === "dashboard" && (
           <Dashboard
             selectedDate={selectedDate}
@@ -351,6 +352,7 @@ export default function App() {
         )}
         {activePage === "study" && (
           <StudyPlanner
+            onEvidence={() => setActivePage("evidence")}
             studyPlan={studyPlan}
             personalEvents={personalEvents}
             studySessions={studySessions}
