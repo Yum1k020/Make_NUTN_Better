@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 
 import Dashboard from "./components/Dashboard.jsx";
 import StudyPlanner from "./components/StudyPlanner.jsx";
+import { useStudyAdvisor } from "./components/StudyAdvisorChat.jsx";
+import { getStudyOptions } from "./lib/studyOptions.js";
 import CoursePlanner from "./components/CoursePlanner.jsx";
 import GraduationProgress from "./components/GraduationProgress.jsx";
 import GateEvidence from "./components/GateEvidence.jsx";
@@ -54,9 +56,10 @@ function initializePlannerState() {
 
 export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
-  const [studyExam, setStudyExam] = useState(null);
+  const [studyEntry, setStudyEntry] = useState(null);
+  const advisor = useStudyAdvisor(window.studyAccount?.onlineAI !== false);
   useEffect(() => {
-    if (activePage !== "study") setStudyExam(null);
+    if (activePage !== "study") setStudyEntry(null);
   }, [activePage]);
   const [catalogFocus, setCatalogFocus] = useState("department_required");
   const [selectedDate, setSelectedDate] = useState(DEMO_DATE);
@@ -81,6 +84,12 @@ export default function App() {
   });
   const [dialog, setDialog] = useState(null);
   const [mapDialog, setMapDialog] = useState(null);
+  const studyOptions = getStudyOptions(
+    academic.courses,
+    studyPlan,
+    studyEntry?.exam,
+    DEMO_DATE,
+  );
   const plannedCourseIds = plannedCourses.map((item) => item.course_id);
   const updateGraduationProgress = useCallback((graduationProgress) => {
     setAcademic((state) => ({ ...state, graduationProgress }));
@@ -362,7 +371,14 @@ export default function App() {
             graduationProgress={academic.graduationProgress}
             academicYear={academic.rule?.admission_year || 115}
             onStudyExam={(task) => {
-              setStudyExam(task);
+              setStudyEntry({ exam: task });
+              setActivePage("study");
+            }}
+            advisor={advisor}
+            onOpenAdvisor={(question) => {
+              if (typeof question === "string")
+                advisor.sendMessage(question, studyOptions.advisorContext);
+              setStudyEntry({ view: "advice" });
               setActivePage("study");
             }}
             onToggleTask={toggleTask}
@@ -375,12 +391,14 @@ export default function App() {
         )}
         {activePage === "study" && (
           <StudyPlanner
-            initialExam={studyExam}
+            initialExam={studyEntry?.exam}
+            initialView={studyEntry?.view || "schedule"}
+            advisor={advisor}
+            options={studyOptions}
             onEvidence={() => setActivePage("evidence")}
             studyPlan={studyPlan}
             personalEvents={personalEvents}
             studySessions={studySessions}
-            courses={academic.courses}
             weeklyClasses={academic.weeklyClasses}
             onConfirmSchedule={confirmSchedule}
             onShowCalendar={(date) => {

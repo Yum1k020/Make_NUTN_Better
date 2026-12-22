@@ -252,6 +252,22 @@ def test_openai_study_advisor_uses_structured_output_without_tools():
     }
 
 
+def test_advisor_places_slide_excerpt_in_user_data_with_page_numbers():
+    output = json.dumps({"reply": "參考第 5 頁。", "needsClarification": False, "strategy": None})
+    session = FakeSession([{"output": [{"type": "message", "content": [
+        {"type": "output_text", "text": output}
+    ]}]}])
+    client = OpenAIResponsesClient(config=OpenAIConfig(model="test"), api_key="test", session=session)
+    material = {"name": "lecture.pptx", "pages": [{"page": 5, "text": "課本例題：暫存器寫回"}]}
+    client.advise([{"role": "user", "content": "第四章"}], {"material": material})
+    sent = session.requests[0]["json"]
+    assert sent["input"][0]["role"] == "user"
+    assert '"page": 5' in sent["input"][0]["content"]
+    assert "課本例題：暫存器寫回" in sent["input"][0]["content"]
+    assert "課本例題：暫存器寫回" not in sent["instructions"]
+    assert sent["input"][-1] == {"role": "user", "content": "第四章"}
+
+
 def test_week09_baseline_and_candidate_use_different_context_with_same_packet():
     expert_output = {
         "output": [

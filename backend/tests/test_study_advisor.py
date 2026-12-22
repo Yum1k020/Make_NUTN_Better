@@ -155,6 +155,22 @@ def test_output_validation_requires_one_day_plan_per_day():
         validate_advisor_output(output)
 
 
+def test_model_replies_drop_inline_object_placeholders():
+    output = advisor_output()
+    output["reply"] += "\ufffc"
+    output["strategy"]["dayPlans"][0]["actions"][0] += "\u200b" + "\ufffc" * 141
+
+    assert validate_advisor_output(output) == advisor_output()
+
+
+def test_action_containing_only_placeholders_is_rejected():
+    output = advisor_output()
+    output["strategy"]["dayPlans"][0]["actions"] = [" \u200b\ufffc "]
+
+    with pytest.raises(ValueError, match="不可為空"):
+        validate_advisor_output(output)
+
+
 def test_invalid_model_output_is_a_safe_502():
     provider = FakeAdvisorProvider({"reply": "不完整"})
     with pytest.raises(StudyAdvisorError) as error:
@@ -162,6 +178,21 @@ def test_invalid_model_output_is_a_safe_502():
 
     assert error.value.code == "ADVISOR_OUTPUT_INVALID"
     assert error.value.status == 502
+
+
+@pytest.mark.parametrize("bad_strategy", [None, {"horizonDays": 1}])
+def test_chapter_followup_preserves_readable_advice_without_a_schedule(bad_strategy):
+    output = {"reply": "第四章沿用前三小時的安排，先讀資料路徑。", "needsClarification": False, "strategy": bad_strategy}
+    provider = FakeAdvisorProvider(output)
+    payload = advisor_payload(messages=[
+        {"role": "user", "content": "我有三個小時讀計算機組織。"},
+        {"role": "assistant", "content": "你要讀哪一章？"},
+        {"role": "user", "content": "第四章"},
+    ])
+    result = StudyAdvisorService(provider_factory=lambda: provider).run(payload)
+    assert result["message"]["content"] == output["reply"]
+    assert result["strategy"] is result["plannerDraft"] is None
+    assert provider.calls[0]["messages"] == payload["messages"]
 
 
 def test_chat_http_endpoint_uses_injected_provider(tmp_path):

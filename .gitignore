@@ -17,6 +17,9 @@ week04/runtime/
 week05/runtime/
 week07/runtime/
 .codex-presentation-build/
+/tmp/
+/output/pdf/
+/:memory:.ses
 
 # Local frontend memory state
 frontend/data/study-memory.json

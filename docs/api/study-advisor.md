@@ -27,6 +27,8 @@
 - `messages`：1～12 則，只接受 `user` 與 `assistant`；最後一則必須是 `user`。
 - 單則訊息最多 1000 字，總長最多 6000 字。
 - `context` 只包含課名、目前日期與排程偏好，不包含私人行程。
+- 在首頁或顧問對話框按「上傳簡報」，以 multipart 的 `file` 欄位呼叫 `POST /api/v1/study-advisor/material`。接受有文字的 .pptx、PDF，每檔最多 25 MB、200 頁。回傳檔名與逐頁文字摘錄，頁序與原檔一致。PowerPoint 會略過講者備註及隱藏投影片的文字。
+- 附件保留在目前分頁。送出提問時，前端可在 JSON 附加 `material`，格式為 `{"name":"第四章.pptx","firstPage":3,"pages":["第 3 頁的文字","第 4 頁的文字"]}`。每頁最多保留 1200 字，提供給模型的摘錄總計最多 16000 字。可縮小頁碼範圍，以保留更多細節。
 
 ## Response
 
@@ -35,6 +37,7 @@
 - `message`：給使用者閱讀的繁體中文回答。
 - `needsClarification`：缺少科目或每日可用時間時為 `true`，此時只追問一個重要問題。
 - `strategy`：1～7 天的逐日策略；包含每日分鐘數、行動與可檢查的驗收點。
+- 回答章節追問時，`strategy` 可以為 `null`。若模型給出可讀答覆但排程結構無效，則只顯示答覆，`plannerDraft` 為 `null`。
 - `plannerDraft` 只在科目能精確對應目前課程時提供。後端將今天算作第 1 天，以天數算出 `finishBy`（讀完日），以天數乘每日分鐘數算出總時數。`dailyLimitMinutes` 帶入每日上限。`examDate` 回傳 `null`。
 - `boundary`：明示未分享私人行程、未寫入資料，且排程需要使用者下一步確認。
 

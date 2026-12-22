@@ -1,8 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
-import { requestStudyAdvisorReply } from "../lib/studyAdvisorClient.js";
+import StudyMaterialAttachment, {
+  useStudyMaterial,
+} from "./StudyMaterialAttachment.jsx";
+import {
+  advisorHistory,
+  localReadingReply,
+  requestStudyAdvisorReply,
+} from "../lib/studyAdvisorClient.js";
 
-import { sprint } from "../lib/sprint.js";
+import { readingSessionForSlides, sprint } from "../lib/sprint.js";
 let messageSequence = 0;
 
 function nextMessageId(role) {
@@ -16,7 +23,8 @@ function initialMessages() {
       id: "advisor-welcome",
       role: "assistant",
       localOnly: true,
-      content: "你想讀哪一科？告訴我還有幾天或幾分鐘，我可以幫你分配讀書時間。",
+      content:
+        "你想讀哪一科、哪個章節？告訴我剩下多少時間，我可以幫你安排讀法。",
     },
   ];
 }
@@ -28,7 +36,9 @@ function StrategyCard({ strategy, plannerDraft, onApplyDraft }) {
       <div className="advisor-strategy-summary">
         <strong>{strategy.subject}</strong>
         <span>
-          {strategy.horizonDays} 天・每天 {strategy.dailyMinutes} 分鐘
+          {strategy.horizonDays === 1
+            ? `共 ${strategy.dailyMinutes} 分鐘`
+            : `${strategy.horizonDays} 天・每天 ${strategy.dailyMinutes} 分鐘`}
         </span>
       </div>
       <p>{strategy.goal}</p>
@@ -102,47 +112,56 @@ function LocalDraft({ draft, courses, onApply }) {
   );
 }
 
-export default function StudyAdvisorChat({
-  context,
-  onApplyDraft,
-  online = true,
-}) {
+export function useStudyAdvisor(online) {
   const [messages, setMessages] = useState(initialMessages);
-  const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const log = useRef(null);
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, isLoading]);
-  const selectedCourse = context.selectedCourseName || "目前選擇的科目";
-  const quickPrompts = [
-    `我只剩 2 小時準備${selectedCourse}，先讀什麼？`,
-    `我想在兩天內讀完${selectedCourse}，每天可以讀 3 小時，請給我方法。`,
-    `${selectedCourse}考前一週該怎麼分配複習？我每天有 90 分鐘。`,
-    `我讀${selectedCourse}容易忘記，請教我用主動回想複習。`,
-  ];
+  const inFlight = useRef(false);
+  const material = useStudyMaterial();
 
-  async function sendMessage(event) {
-    event?.preventDefault();
-    const content = input.trim();
-    if (!content || isLoading) return;
+  function canSend(question) {
+    return (
+      !isLoading &&
+      !material.loading &&
+      !material.rangeError &&
+      Boolean(question.trim() || material.selection)
+    );
+  }
+
+  async function sendMessage(question, context) {
+    if (!canSend(question) || inFlight.current) return;
+    const attachment = material.selection;
+    const content =
+      question.trim() || "請依這份簡報的頁碼與前面的讀書時間，整理重點和讀法。";
     const budget = sprint(content, context);
+    const previousBudget = messages.findLast((message) => message.guide)?.guide;
+    const activeBudget = budget || previousBudget;
+    const slidePlan = readingSessionForSlides(activeBudget, attachment);
     const userMessage = {
       id: nextMessageId("user"),
       role: "user",
       content,
+      attachmentLabel: attachment
+        ? `${attachment.name} · 第 ${attachment.firstPage}–${attachment.firstPage + attachment.pages.length - 1} 頁`
+        : null,
     };
-    const serverMessages = [...messages, userMessage]
-      .filter((message) => !message.localOnly)
-      .slice(-12)
-      .map(({ role, content: messageContent }) => ({
-        role,
-        content: messageContent,
-      }));
+    const serverMessages = advisorHistory([...messages, userMessage]);
+    function addLocalReply(reason = "") {
+      const answer = localReadingReply(content, activeBudget, attachment);
+      setMessages((current) => [
+        ...current,
+        {
+          id: nextMessageId("local"),
+          role: "assistant",
+          localOnly: true,
+          fallback: true,
+          slidePlan,
+          content: reason ? reason + "\n" + answer : answer,
+        },
+      ]);
+    }
 
     setMessages((current) => [...current, userMessage]);
-    setInput("");
     setError("");
     if (budget)
       setMessages((current) => [
@@ -157,17 +176,16 @@ export default function StudyAdvisorChat({
         },
       ]);
     if (!online) {
-      if (!budget)
-        setError(
-          "請告訴我科目和可用時間，例如「資料結構剩兩天，每天 90 分鐘」。",
-        );
+      if (!budget || attachment) addLocalReply();
       return;
     }
+    inFlight.current = true;
     setIsLoading(true);
     try {
       const response = await requestStudyAdvisorReply({
         messages: serverMessages,
         context,
+        material: attachment,
         signal:
           typeof AbortSignal !== "undefined" &&
           typeof AbortSignal.timeout === "function"
@@ -175,23 +193,39 @@ export default function StudyAdvisorChat({
             : undefined,
       });
       if (
-        budget &&
-        (!response.strategy ||
-          response.strategy.dailyMinutes !== budget.minutes ||
-          response.strategy.horizonDays !== budget.days)
-      )
-        throw new Error("AI 未能確認時間限制，請先使用上方分段建議。");
+        activeBudget &&
+        response.strategy &&
+        (response.strategy.dailyMinutes !== activeBudget.minutes ||
+          response.strategy.horizonDays !== activeBudget.days)
+      ) {
+        addLocalReply("AI 的分段與你指定的時間不符，以下沿用本機時間分配。");
+        return;
+      }
       setMessages((current) => [
         ...current,
         {
           id: nextMessageId("assistant"),
           ...response.message,
           strategy: response.strategy,
-          plannerDraft: budget?.short ? null : response.plannerDraft,
+          slidePlan:
+            !response.strategy && !response.needsClarification
+              ? slidePlan
+              : null,
+          plannerDraft: activeBudget?.short ? null : response.plannerDraft,
           boundary: response.boundary,
         },
       ]);
     } catch (requestError) {
+      if (
+        [
+          "ADVISOR_OUTPUT_INVALID",
+          "OPENAI_INVALID_ADVISOR_OUTPUT",
+          "OPENAI_MISSING_TEXT",
+        ].includes(requestError?.code)
+      ) {
+        addLocalReply("這次 AI 沒有產生完整答覆，先依你提供的範圍整理讀法。");
+        return;
+      }
       const message =
         requestError instanceof Error
           ? requestError.message
@@ -204,14 +238,56 @@ export default function StudyAdvisorChat({
           : message,
       );
     } finally {
+      inFlight.current = false;
       setIsLoading(false);
     }
   }
 
   function clearConversation() {
     setMessages(initialMessages());
-    setInput("");
     setError("");
+    material.remove();
+  }
+
+  return {
+    online,
+    messages,
+    error,
+    isLoading,
+    sendMessage,
+    clearConversation,
+    material,
+    canSend,
+  };
+}
+
+export default function StudyAdvisorChat({ advisor, context, onApplyDraft }) {
+  const { online, messages, error, isLoading } = advisor;
+  const [input, setInput] = useState("");
+  const log = useRef(null);
+  const editor = useRef(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, isLoading]);
+  const selectedCourse = context.selectedCourseName || "資料結構";
+  const quickPrompts = [
+    `我想在三個小時內讀完${selectedCourse}，該怎麼分配時間？`,
+    `我想在兩天內讀完${selectedCourse}，每天可以讀 3 小時，請給我方法。`,
+    `${selectedCourse}考前一週該怎麼分配複習？我每天有 90 分鐘。`,
+    `我讀${selectedCourse}容易忘記，請教我用主動回想複習。`,
+  ];
+
+  function sendMessage(event) {
+    event.preventDefault();
+    if (!advisor.canSend(input)) return;
+    advisor.sendMessage(input, context);
+    setInput("");
+  }
+
+  function clearConversation() {
+    advisor.clearConversation();
+    setInput("");
+    editor.current?.focus();
   }
 
   return (
@@ -225,7 +301,9 @@ export default function StudyAdvisorChat({
             <span className="advisor-icon">
               <Icon name="book" size={20} />
             </span>
-            <h2 id="advisor-title">{online ? "AI 學習顧問" : "讀書方法"}</h2>
+            <h2 id="advisor-title" tabIndex={-1}>
+              {online ? "AI 學習顧問" : "讀書方法"}
+            </h2>
             <span className="agent-framework-badge">
               {online ? "對話模式" : "本機規則"}
             </span>
@@ -253,11 +331,13 @@ export default function StudyAdvisorChat({
                 <span className="advisor-message-role">
                   {message.guide
                     ? "即時分配 · 本機規則"
-                    : message.role === "assistant"
-                      ? online
-                        ? "AI 顧問"
-                        : "讀書助手"
-                      : "你"}
+                    : message.fallback
+                      ? "本機讀書建議"
+                      : message.role === "assistant"
+                        ? online
+                          ? "AI 顧問"
+                          : "讀書助手"
+                        : "你"}
                 </span>
                 <div className="advisor-message-bubble">
                   {message.guide ? (
@@ -278,6 +358,22 @@ export default function StudyAdvisorChat({
                     </div>
                   ) : (
                     <p style={{ whiteSpace: "pre-line" }}>{message.content}</p>
+                  )}
+                  {message.attachmentLabel && (
+                    <small>{message.attachmentLabel}</small>
+                  )}
+                  {message.slidePlan && (
+                    <details className="sprint-guide advisor-slide-plan">
+                      <summary>
+                        查看這份簡報的 {message.slidePlan.minutes}{" "}
+                        分鐘分配（本機）
+                      </summary>
+                      <ol>
+                        {message.slidePlan.steps.map((step, index) => (
+                          <li key={index}>{step}</li>
+                        ))}
+                      </ol>
+                    </details>
                   )}
                   {message.draft && (
                     <LocalDraft
@@ -317,12 +413,18 @@ export default function StudyAdvisorChat({
             </p>
           )}
 
+          <StudyMaterialAttachment
+            material={advisor.material}
+            busy={isLoading}
+            online={online}
+          />
           <form className="advisor-composer" onSubmit={sendMessage}>
             <label htmlFor="advisor-message" className="sr-only">
               {online ? "詢問 AI 學習顧問" : "輸入科目與可用時間"}
             </label>
             <textarea
               id="advisor-message"
+              ref={editor}
               rows="2"
               maxLength="1000"
               value={input}
@@ -337,13 +439,13 @@ export default function StudyAdvisorChat({
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder="我只剩 90 分鐘讀資料結構，該怎麼分配？"
+              placeholder="我想在三個小時內讀完資料結構的樹與排序，該怎麼讀？"
               disabled={isLoading}
             />
             <button
               type="submit"
               className="primary-button advisor-send-button"
-              disabled={isLoading || !input.trim()}
+              disabled={!advisor.canSend(input)}
             >
               {isLoading ? "思考中" : "送出"}
               <Icon name="right" size={17} />
@@ -356,13 +458,16 @@ export default function StudyAdvisorChat({
 
         <aside className="advisor-guide" aria-label="提問範例">
           <strong>可以這樣問</strong>
-          <p>說清楚科目、期限與每天可用時間，建議會更具體。</p>
+          <p>可以告訴我想讀的章節，以及這次總共有多少時間。</p>
           <div className="advisor-quick-prompts">
             {quickPrompts.map((prompt) => (
               <button
                 type="button"
                 key={prompt}
-                onClick={() => setInput(prompt)}
+                onClick={() => {
+                  setInput(prompt);
+                  editor.current?.focus();
+                }}
                 disabled={isLoading}
               >
                 {prompt}

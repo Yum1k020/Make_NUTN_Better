@@ -1,5 +1,6 @@
 import ImportPanel from "./ImportPanel.jsx";
 import React, { useState } from "react";
+import StudyMaterialAttachment from "./StudyMaterialAttachment.jsx";
 import Icon from "./Icon.jsx";
 import {
   addDays,
@@ -273,6 +274,8 @@ export default function Dashboard({
   graduationProgress,
   academicYear,
   onStudyExam,
+  advisor,
+  onOpenAdvisor,
   onToggleTask,
   onEditTask,
   onEditEvent,
@@ -281,6 +284,7 @@ export default function Dashboard({
   onNavigate,
 }) {
   const [calendarMode, setCalendarMode] = useState("week");
+  const [advisorQuestion, setAdvisorQuestion] = useState("");
   const start = weekStart(selectedDate);
   const dates = Array.from({ length: 7 }, (_, index) => addDays(start, index));
   const todayTasks = tasks
@@ -334,6 +338,52 @@ export default function Dashboard({
           </button>
         </div>
       </header>
+      <form
+        className="panel home-advisor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (advisor.canSend(advisorQuestion))
+            onOpenAdvisor(advisorQuestion.trim());
+        }}
+      >
+        <div className="home-advisor-heading">
+          <label htmlFor="home-advisor-question">
+            <Icon name="chat" size={20} />
+            {advisor.online ? "AI 學習顧問" : "讀書方法"}
+          </label>
+          {advisor.messages.length > 1 && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => onOpenAdvisor()}
+            >
+              繼續對話
+            </button>
+          )}
+        </div>
+        <div className="home-advisor-input">
+          <input
+            id="home-advisor-question"
+            type="text"
+            maxLength={1000}
+            value={advisorQuestion}
+            onChange={(event) => setAdvisorQuestion(event.target.value)}
+            placeholder="我想在三個小時內讀完資料結構，該怎麼讀？"
+          />
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={!advisor.canSend(advisorQuestion)}
+          >
+            送出 <Icon name="right" size={16} />
+          </button>
+        </div>
+        <StudyMaterialAttachment
+          material={advisor.material}
+          busy={advisor.isLoading}
+          online={advisor.online}
+        />
+      </form>
       <div className="dashboard-grid">
         <section className="panel calendar-panel">
           <div className="calendar-jump">

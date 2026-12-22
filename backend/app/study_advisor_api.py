@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import date, timedelta
 from typing import Any, Callable
 
 from flask import current_app, jsonify, request
 from flask_smorest import Blueprint
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from .study_agent_contract import StudyAgentProviderError
 from .study_agent_openai import OpenAIResponsesClient
+from .study_material import MAX_FILE_BYTES, MaterialError, extract_material, material_excerpt
 
 
 routes = Blueprint(
@@ -76,7 +79,7 @@ def _iso_date(value: Any, field: str) -> str:
 def normalize_advisor_request(payload: Any) -> dict[str, Any]:
     """Validate the browser payload before any model call is attempted."""
 
-    if not isinstance(payload, dict) or set(payload) != REQUEST_FIELDS:
+    if not isinstance(payload, dict) or set(payload) not in (REQUEST_FIELDS, REQUEST_FIELDS | {"material"}):
         raise ValueError("Request body 欄位不完整或包含未允許欄位。")
 
     messages = payload["messages"]
@@ -138,7 +141,7 @@ def normalize_advisor_request(payload: Any) -> dict[str, Any]:
     ):
         raise ValueError("context.sessionHours 必須介於 0.5 至 4。")
 
-    return {
+    normalized = {
         "messages": normalized_messages,
         "context": {
             "currentDate": current_date,
@@ -148,6 +151,18 @@ def normalize_advisor_request(payload: Any) -> dict[str, Any]:
             "sessionHours": float(session_hours),
         },
     }
+    if "material" in payload:
+        normalized["context"]["material"] = material_excerpt(payload["material"])
+    return normalized
+
+
+def _clean_model_text(value: Any, field: str, *, maximum: int) -> str:
+    text = _clean_text(value, field, maximum=maximum)
+    # Plain-text advice has no embedded objects for U+FFFC to represent.
+    text = re.sub(r"\u200b*\ufffc[\u200b\ufffc]*", "", text).strip()
+    if not text:
+        raise ValueError(f"{field} 不可為空。")
+    return text
 
 
 def _validate_string_list(
@@ -161,7 +176,7 @@ def _validate_string_list(
     if not isinstance(value, list) or not minimum <= len(value) <= maximum:
         raise ValueError(f"{field} 筆數不合法。")
     return [
-        _clean_text(item, f"{field}[{index}]", maximum=item_maximum)
+        _clean_model_text(item, f"{field}[{index}]", maximum=item_maximum)
         for index, item in enumerate(value)
     ]
 
@@ -175,23 +190,23 @@ def validate_advisor_output(value: Any) -> dict[str, Any]:
         "strategy",
     }:
         raise ValueError("模型回覆欄位不完整。")
-    reply = _clean_text(value["reply"], "reply", maximum=1600)
+    reply = _clean_model_text(value["reply"], "reply", maximum=1600)
     needs_clarification = value["needsClarification"]
     if not isinstance(needs_clarification, bool):
         raise ValueError("needsClarification 必須是布林值。")
     strategy = value["strategy"]
-    if needs_clarification:
+    if needs_clarification or strategy is None:
         if strategy is not None:
             raise ValueError("需要澄清時不可同時回傳讀書策略。")
         return {
             "reply": reply,
-            "needsClarification": True,
+            "needsClarification": needs_clarification,
             "strategy": None,
         }
 
     if not isinstance(strategy, dict) or set(strategy) != STRATEGY_FIELDS:
         raise ValueError("strategy 欄位不完整。")
-    subject = _clean_text(strategy["subject"], "strategy.subject", maximum=120)
+    subject = _clean_model_text(strategy["subject"], "strategy.subject", maximum=120)
     horizon_days = strategy["horizonDays"]
     daily_minutes = strategy["dailyMinutes"]
     if isinstance(horizon_days, bool) or not isinstance(horizon_days, int):
@@ -216,7 +231,7 @@ def validate_advisor_output(value: Any) -> dict[str, Any]:
         normalized_days.append(
             {
                 "dayNumber": day_number,
-                "focus": _clean_text(
+                "focus": _clean_model_text(
                     day_plan["focus"],
                     f"strategy.dayPlans[{index}].focus",
                     maximum=160,
@@ -228,7 +243,7 @@ def validate_advisor_output(value: Any) -> dict[str, Any]:
                     maximum=4,
                     item_maximum=180,
                 ),
-                "checkpoint": _clean_text(
+                "checkpoint": _clean_model_text(
                     day_plan["checkpoint"],
                     f"strategy.dayPlans[{index}].checkpoint",
                     maximum=180,
@@ -243,7 +258,7 @@ def validate_advisor_output(value: Any) -> dict[str, Any]:
             "subject": subject,
             "horizonDays": horizon_days,
             "dailyMinutes": daily_minutes,
-            "goal": _clean_text(strategy["goal"], "strategy.goal", maximum=300),
+            "goal": _clean_model_text(strategy["goal"], "strategy.goal", maximum=300),
             "dayPlans": normalized_days,
             "methodTips": _validate_string_list(
                 strategy["methodTips"],
@@ -311,12 +326,15 @@ class StudyAdvisorService:
         )
         try:
             output = validate_advisor_output(raw_output)
-        except (ValueError, TypeError, KeyError) as error:
-            raise StudyAdvisorError(
-                "ADVISOR_OUTPUT_INVALID",
-                "AI 回覆未通過格式驗證，請重新提問。",
-                502,
-            ) from error
+        except (ValueError, TypeError, KeyError):
+            # A readable answer can stand on its own. Never offer a draft from
+            # a malformed strategy, even if the model named an enrolled course.
+            try:
+                output = validate_advisor_output({**raw_output, "strategy": None})
+            except (ValueError, TypeError, KeyError) as error:
+                raise StudyAdvisorError(
+                    "ADVISOR_OUTPUT_INVALID", "AI 未產生可讀取的答覆。", 502,
+                ) from error
 
         return {
             "message": {"role": "assistant", "content": output["reply"]},
@@ -346,6 +364,21 @@ def _create_provider() -> OpenAIResponsesClient:
 def _service() -> StudyAdvisorService:
     factory = current_app.config.get("STUDY_ADVISOR_SERVICE_FACTORY")
     return factory() if factory else StudyAdvisorService()
+
+
+@routes.post("/material")
+def upload_study_material():
+    # Other routes keep the application's smaller JSON request limit.
+    request.max_content_length = MAX_FILE_BYTES + 64 * 1024
+    try:
+        files = request.files.getlist("file")
+        if len(files) != 1 or set(request.files) != {"file"}:
+            raise MaterialError("請一次選擇一份簡報。", 400)
+        return jsonify(extract_material(files[0]))
+    except RequestEntityTooLarge:
+        return jsonify(error="簡報超過 25 MB，請分章上傳。"), 413
+    except MaterialError as error:
+        return jsonify(error=str(error)), error.status
 
 
 @routes.post("/chat")

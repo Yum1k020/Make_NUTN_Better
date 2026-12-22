@@ -26,28 +26,29 @@ import {
   studyPlansMatch,
 } from "../lib/studyAgentClient.js";
 import { requestStudySafetyInspection } from "../lib/studySafetyClient.js";
-
-const periodOptions = [
-  { id: "morning", label: "上午", start: "08:00", end: "12:00" },
-  { id: "afternoon", label: "下午", start: "13:00", end: "18:00" },
-  { id: "evening", label: "晚上", start: "18:00", end: "22:00" },
-];
+import { periodOptions } from "../lib/studyOptions.js";
 
 export default function StudyPlanner({
   onEvidence,
   initialExam,
+  initialView,
+  advisor,
+  options,
   studyPlan,
   personalEvents,
   studySessions,
-  courses,
   weeklyClasses,
   onConfirmSchedule,
   onShowCalendar,
   onUpdateSession,
   onDeleteSession,
 }) {
-  const online = window.studyAccount?.onlineAI !== false;
-  const [view, setView] = useState("schedule");
+  const { selectableCourses, planCourse, advisorContext } = options;
+  const [view, setView] = useState(initialView);
+  useEffect(() => {
+    if (initialView === "advice")
+      document.getElementById("advisor-title")?.focus();
+  }, [initialView]);
   function showSchedule() {
     setView("schedule");
     requestAnimationFrame(() =>
@@ -126,20 +127,11 @@ export default function StudyPlanner({
       setUpdatingCompletion(false);
     }
   }
-  const [sessionHours, setSessionHours] = useState(
-    studyPlan?.session_minutes ? studyPlan.session_minutes / 60 : 2,
+  const [sessionHours, setSessionHours] = useState(advisorContext.sessionHours);
+  const [allowedPeriods, setAllowedPeriods] = useState(
+    advisorContext.allowedPeriods,
   );
-  const [allowedPeriods, setAllowedPeriods] = useState(() => {
-    const saved = periodOptions.filter((period) =>
-      studyPlan?.allowed_windows?.some(
-        (window) =>
-          period.start === window.start_time && period.end === window.end_time,
-      ),
-    );
-    return saved.length
-      ? saved.map((period) => period.id)
-      : ["afternoon", "evening"];
-  });
+  const online = advisor.online;
   const [planMessage, setPlanMessage] = useState("");
   const [agentResult, setAgentResult] = useState(null);
   const [agentError, setAgentError] = useState("");
@@ -149,27 +141,6 @@ export default function StudyPlanner({
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [editError, setEditError] = useState("");
-  const enrolledCourses = courses.filter((course) =>
-    ["inProgress", "completed"].includes(course.status),
-  );
-  const planCourse = courses.find(
-    (course) => course.id === studyPlan?.course_id,
-  );
-  const examCourse =
-    initialExam &&
-    (courses.find((c) => c.id === initialExam.courseId) || {
-      id: initialExam.courseId,
-      name: initialExam.course || initialExam.title,
-      code: "考試待辦",
-    });
-  const available = enrolledCourses.length ? enrolledCourses : courses;
-  const selectableCourses = [
-    ...new Map(
-      [...available, planCourse, examCourse]
-        .filter(Boolean)
-        .map((c) => [c.id, c]),
-    ).values(),
-  ];
   const activeCourseId = selectableCourses.some(
     (course) => course.id === courseId,
   )
@@ -505,13 +476,11 @@ export default function StudyPlanner({
       </div>
       <div hidden={view !== "advice"}>
         <StudyAdvisorChat
-          online={online}
+          advisor={advisor}
           context={{
-            currentDate: DEMO_DATE,
-            selectedCourseName: courseName,
-            availableCourseNames: [
-              ...new Set(selectableCourses.map((course) => course.name)),
-            ],
+            ...advisorContext,
+            selectedCourseName:
+              initialView === "advice" && !courseId ? "" : courseName,
             allowedPeriods,
             sessionHours,
           }}
