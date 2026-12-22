@@ -82,7 +82,9 @@ def test_service_returns_two_day_strategy_and_confirmable_planner_draft():
     assert result["strategy"]["horizonDays"] == 2
     assert result["plannerDraft"] == {
         "courseName": "資料結構",
-        "examDate": "2026-09-19",
+        "finishBy": "2026-09-18",
+        "dailyLimitMinutes": 180,
+        "examDate": None,
         "hours": 6.0,
         "sessionHours": 1.5,
         "allowedPeriods": ["afternoon", "evening"],
@@ -183,4 +185,5 @@ def test_chat_http_endpoint_uses_injected_provider(tmp_path):
     body = response.get_json()
     assert body["strategy"]["dailyMinutes"] == 180
     assert body["agent"]["model"] == "openai-test"
-    assert body["plannerDraft"]["examDate"] == "2026-09-19"
+    assert body["plannerDraft"]["finishBy"] == "2026-09-18"
+    assert body["plannerDraft"]["examDate"] is None

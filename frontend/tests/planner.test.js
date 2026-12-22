@@ -42,8 +42,52 @@ function createStudyPlanRequest(overrides = {}) {
   };
 }
 
+test("reading deadline includes the last day and an earlier exam excludes its day", () => {
+  const input = createStudyPlanRequest({
+    examDate: null,
+    finishBy: "2026-09-18",
+    startTime: "20:05",
+    weeklyClasses: [],
+    personalEvents: [],
+    hours: 20,
+    sessionHours: 1,
+  });
+  const goal = planStudySessions(input);
+  assert.ok(goal.sessions.some((s) => s.date === "2026-09-18"));
+  assert.ok(
+    goal.sessions
+      .filter((s) => s.date === input.startDate)
+      .every((s) => s.start >= "20:05"),
+  );
+  const exam = planStudySessions({ ...input, examDate: "2026-09-18" });
+  assert.ok(
+    exam.sessions.length > 0 &&
+      exam.sessions.every((s) => s.date === input.startDate),
+  );
+});
+
 test("a Thursday resolves to the Monday of the same week", () => {
   assert.equal(weekStart("2026-09-17"), "2026-09-14");
+});
+
+test("a shorter final session fits after the full sessions across both goal days", () => {
+  const plan = planStudySessions(
+    createStudyPlanRequest({
+      finishBy: "2026-09-18",
+      examDate: null,
+      hours: 4.5,
+      sessionHours: 2,
+      allowedPeriods: ["afternoon"],
+      weeklyClasses: [],
+      personalEvents: [],
+    }),
+  );
+  assert.equal(plan.remainingMinutes, 0);
+  const last = plan.sessions.at(-1);
+  assert.deepEqual(
+    [last.date, last.start, last.end],
+    ["2026-09-18", "15:00", "15:30"],
+  );
 });
 
 test("weekly classes and personal events appear together", () => {
@@ -210,5 +254,31 @@ test("frontend comparison detects framework changes to the rule result", () => {
       ),
     }),
     false,
+  );
+});
+
+test("daily limits apply across multiple periods and allow a shorter final block each day", () => {
+  const result = planStudySessions(
+    createStudyPlanRequest({
+      startDate: "2026-09-17",
+      examDate: null,
+      finishBy: "2026-09-18",
+      hours: 6,
+      sessionHours: 1.5,
+      dailyLimitMinutes: 120,
+      weeklyClasses: [],
+      personalEvents: [],
+    }),
+  );
+  assert.equal(result.scheduledMinutes, 240);
+  assert.equal(result.remainingMinutes, 120);
+  assert.deepEqual(
+    result.sessions.map((s) => [s.date, s.start, s.end]),
+    [
+      ["2026-09-17", "13:00", "14:30"],
+      ["2026-09-18", "13:00", "14:30"],
+      ["2026-09-17", "14:30", "15:00"],
+      ["2026-09-18", "14:30", "15:00"],
+    ],
   );
 });

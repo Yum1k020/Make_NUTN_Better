@@ -1,9 +1,10 @@
 """Preview and apply a personal event that displaces saved study sessions."""
 
+from collections import Counter
 from datetime import datetime, timedelta
 from hashlib import sha256
 
-from .planner_core import TZ, at, conflict, day, dump, invalid, moment, owned, store_resource
+from .planner_core import TZ, at, conflict, day, dump, invalid, moment, owned, store_resource, study_end_date
 from .planner_logic import plan_sessions, save, sessions_valid
 from .planner_schedule import available, check, minutes, plan_windows
 
@@ -16,17 +17,20 @@ def _replacements(db, plan, affected, excluded, busy, now):
     sessions = plan_sessions(db, plan["plan_id"])
     kept = [session for session in sessions if session["session_id"] not in affected]
     moving = [session for session in sessions if session["session_id"] in affected]
+    limit = plan.get("daily_limit_minutes")
+    daily = Counter()
     kept_full_ends = []
     kept_short_start = None
     for session in kept:
         start, end = _interval(session)
+        daily[start.date()] += minutes(start, end)
         if minutes(start, end) < plan["session_minutes"]:
             kept_short_start = start
         else:
             kept_full_ends.append(end)
 
     start = at(day(plan["start_date"]))
-    end = at(day(plan["exam_date"]))
+    end = at(study_end_date(plan.get("exam_date"), plan.get("finish_by")))
     slots = available(
         db, start, end, plan_windows(plan), exclude=excluded, extra_busy=busy
     )
@@ -40,19 +44,23 @@ def _replacements(db, plan, affected, excluded, busy, now):
         duration = previous_end - previous_start
         short = duration < timedelta(minutes=plan["session_minutes"])
         earliest = floor
-        latest = kept_short_start if not short and kept_short_start else end
-        if short and kept_full_ends:
+        latest = kept_short_start if not limit and not short and kept_short_start else end
+        if not limit and short and kept_full_ends:
             earliest = max(earliest, max(kept_full_ends))
         for slot in slots["free_slots"]:
             begins = max(earliest, moment(slot["starts_at"]))
             finishes = begins + duration
+            used = minutes(begins, finishes)
+            if limit and daily[begins.date()] + used > limit:
+                continue
             if finishes <= min(latest, moment(slot["ends_at"])):
+                daily[begins.date()] += used
                 placements.append((session, begins, finishes))
                 floor = finishes
                 break
         else:
             conflict(
-                "考試前的可用時段不足，請調整私人行程或複習計畫。",
+                "期限內的可用時段不足，請調整私人行程或複習計畫。",
                 "STUDY_ADJUSTMENT_NO_SLOT",
             )
     return placements
@@ -79,7 +87,7 @@ def preview_adjustment(db, event, old=None, *, now=None):
 
     plans = sorted(
         (owned(db, "study-plans", plan_id) for plan_id in affected),
-        key=lambda plan: (plan["exam_date"], plan["plan_id"]),
+        key=lambda plan: (study_end_date(plan.get("exam_date"), plan.get("finish_by")), plan["plan_id"]),
     )
     now = now if now is not None else datetime.now(TZ)
     if now.second or now.microsecond:

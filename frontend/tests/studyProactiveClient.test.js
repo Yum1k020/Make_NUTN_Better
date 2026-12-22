@@ -29,3 +29,10 @@ test("unavailable backend does not produce a suggestion", async () => {
     }),
   );
 });
+
+test("a snoozed reminder can return after one hour when the condition persists", () => {
+  const result = { decision: "suggest", suggestionId: "sample" };
+  const feedback = { sample: { snoozeUntil: 3600000 } };
+  assert.equal(isNewSuggestion(result, feedback, 3599999), false);
+  assert.equal(isNewSuggestion(result, feedback, 3600000), true);
+});

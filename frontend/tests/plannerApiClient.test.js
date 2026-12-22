@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   confirmEventAdjustment,
+  confirmStudySchedule,
   loadAcademicState,
   loadPlannerState,
   migrateLegacyPlannerState,
   previewEventAdjustment,
+  previewStudySchedule,
   replaceStudySchedule,
   saveTask,
 } from "../src/lib/plannerApiClient.js";
@@ -332,6 +334,64 @@ test("study schedule replacement sends plan and sessions in one request", async 
   assert.equal(result.sessions[0].date, "2026-09-17");
 });
 
+test("a reading goal is previewed separately from its explicit confirmation", async () => {
+  const calls = [];
+  const slot = {
+    title: "資料結構複習",
+    starts_at: "2026-09-18T18:00:00+08:00",
+    ends_at: "2026-09-18T19:00:00+08:00",
+  };
+  const options = {
+    fetchImpl: async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      if (url.endsWith("/preview"))
+        return response({
+          data: {
+            preview_token: "candidate-1",
+            previous: null,
+            sessions: [slot],
+            scheduled_minutes: 60,
+            remaining_minutes: 0,
+          },
+        });
+      return response({
+        data: {
+          plan: { plan_id: "plan-1" },
+          plan_version: 1,
+          sessions: [{ ...slot, plan_id: "plan-1", session_id: "session-1" }],
+        },
+      });
+    },
+  };
+  const preview = await previewStudySchedule(
+    {
+      request: {
+        courseId: "data-structures",
+        startDate: "2026-09-17",
+        finishBy: "2026-09-18",
+        finishBySource: "advisor",
+        hours: 1,
+        sessionHours: 1,
+        allowedPeriods: ["evening"],
+      },
+      sessions: [],
+    },
+    options,
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/v1/study-schedule/preview");
+  assert.equal(calls[0].body.plan.finish_by, "2026-09-18");
+  assert.equal(calls[0].body.plan.finish_by_source, "advisor");
+  assert.equal(calls[0].body.plan.exam_date, null);
+  assert.equal(preview.previous.plan, null);
+  await confirmStudySchedule(preview.token, options);
+  assert.deepEqual(calls[1], {
+    url: "/api/v1/study-schedule/confirm",
+    method: "POST",
+    body: { preview_token: "candidate-1", confirmed: true },
+  });
+});
+
 test("a conflicting legacy study schedule does not block backend initialization", async () => {
   const values = new Map([
     [
@@ -360,8 +420,9 @@ test("a conflicting legacy study schedule does not block backend initialization"
 
   const state = await migrateLegacyPlannerState(backendState, {
     storage,
-    fetchImpl: async (url) => {
+    fetchImpl: async (url, init) => {
       assert.equal(url, "/api/v1/study-schedule");
+      assert.equal(init.headers["If-None-Match"], "*");
       return response(
         {
           error: {

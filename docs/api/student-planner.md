@@ -13,7 +13,7 @@
 ## 2026-11-03 前端後端持久化增補
 
 - React 啟動時並行讀取 `/tasks`、`/personal-events`、`/study-schedule` 與 `/planned-courses`。
-- `PUT /study-schedule` 在一個 SQLite 交易內刪除舊計畫、驗證新計畫與時段並整組保存；任何衝突會 rollback，舊計畫仍存在。
+- 舊版 `PUT /study-schedule` 供既有格式及歷史資料遷移使用。新版智慧學習介面使用下方的兩個端點。
 - `/study-memory/preference` 已從 Vite JSON middleware 移至 Flask SQLite，保留確認、owner、版本、期限、撤回與冪等控制。
 - 舊版四組 `localStorage` 只在後端相對集合為空時遷移；成功後移除，避免雙主資料來源。
 - 115 整合規格的 60 筆規劃課程 ID 存於 `ui_courses` 參照表，不加入原本六筆合成 `/courses` 查詢結果，因此既有課程 API 契約維持相容。
@@ -27,6 +27,14 @@
 | 選課檢查 | `/planned-courses/check`，先修、重複及衝突，預覽不寫入 |
 | 畢業 | `/graduation-rules/{id}`、`/programs`、`/lecture-progress` GET／PUT、`/graduation-progress` |
 | 地圖 | `/campus-maps` 與三張既有靜態圖片 |
+
+### 智慧學習的預覽與確認
+
+1. `POST /study-schedule/preview` 接受 `plan` 與候選 `sessions`。`plan.finish_by` 代表含當天的讀完期限，`plan.exam_date` 代表考試日，當天排除。至少填一項，同時填寫時受兩項限制。回應包含上次保存的 `previous`、核對後的 `sessions`、已排與尚缺分鐘數。這個請求只讀取資料。候選為空時 `preview_token` 為 `null`。
+2. `POST /study-schedule/confirm` 接受 `preview_token` 及 `confirmed: true`。後端在同一個交易內重驗版本、佔用和時段，再寫入畫面上已確認的內容。原計畫中保留的時段沿用原本的 ID，其他計畫繼續保留。若課表在預覽後有變更，回傳 409，介面提示重新預覽。
+3. `GET /study-schedule` 只回傳已存的計畫。取消、離頁與修改表單都會丟棄前端草稿。舊資料只有單一日期且未連結考試待辦時，畫面標為「舊計畫期限」並保留原本的排程界線。
+
+讀完期限的來源 `finish_by_source` 可為 `manual`（表單填寫）或 `advisor`（套用顧問草稿）。考試日期有對應的 `exam_task_id` 時會標示為考試待辦。
 
 個人資源存於 `planner_resources` JSON 欄位，使用 SQLite 唯一索引防止重複，歸屬過濾與關聯驗證由服務層處理；不是每種資源各建一張關聯表。寫入使用單一交易，課表自動建立修課、刪除行程清除待辦關聯、整組替換複習時段均可回滾。唯讀與預覽交易設 `query_only`。修課快照保存當下課名／學分與來源雜湊。
 
@@ -246,3 +254,5 @@
 保留複習時段識別碼與時長，增加相關計畫版本後回傳 `event` 和 `study_schedule`。
 資料已變動、課表未知、與課程／其他行程衝突或空檔不足時回傳 409，
 原有行程與複習計畫均保留。
+
+讀書計畫可提供 `daily_limit_minutes`（1 至 1440 的整數，或 `null`）。產生、確認、個別時段編輯及私人行程重排都會檢查這份計畫的每日總分鐘數。

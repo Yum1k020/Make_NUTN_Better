@@ -868,6 +868,48 @@ button.calendar-event:hover {
   gap: 15px;
   padding: 5px 17px 0;
 }
+.study-inputs {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.schedule-preview > p,
+.study-deadlines,
+.preview-actions,
+.preview-slots {
+  margin: 10px 17px;
+}
+.study-deadlines {
+  display: grid;
+  gap: 4px;
+}
+.study-deadlines small {
+  display: inline-block;
+  margin-inline-start: 0.6em;
+  color: var(--muted);
+}
+.study-deadlines time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preview-slots {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.preview-slots strong {
+  color: var(--ink);
+}
 .field {
   display: grid;
   gap: 6px;
@@ -1209,15 +1251,6 @@ button.calendar-event:hover {
 .agent-explanation-panel {
   border-color: #c8d9f4;
   background: #fbfdff;
-}
-
-.safety-actions {
-  display: flex;
-  gap: 8px;
-  padding: 0 17px 14px;
-}
-.safety-actions button {
-  flex: 1;
 }
 
 .advisor-chat-panel {
@@ -3604,4 +3637,19 @@ button.calendar-event:hover {
 .sprint-guide li::marker {
   color: var(--blue-deep);
   font-weight: 600;
+}
+
+.course-row:has(.course-review) {
+  flex-wrap: wrap;
+}
+.course-review {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  padding: 0.75rem 0;
+}
+.course-review ul {
+  padding-inline-start: 1.25rem;
+}
+.course-review .text-link {
+  margin-inline-start: 0.75rem;
 }

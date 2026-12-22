@@ -272,6 +272,7 @@ export default function Dashboard({
   weeklyClasses,
   graduationProgress,
   academicYear,
+  onStudyExam,
   onToggleTask,
   onEditTask,
   onEditEvent,
@@ -542,6 +543,17 @@ export default function Dashboard({
                       <strong>{task.title}</strong>
                       <small>{task.course || task.type}</small>
                     </button>
+                    {task.type === "考試" &&
+                      task.date > DEMO_DATE &&
+                      task.courseId && (
+                        <button
+                          type="button"
+                          className="text-link"
+                          onClick={() => onStudyExam(task)}
+                        >
+                          安排複習
+                        </button>
+                      )}
                     <span className="deadline-date">
                       {formatDate(task.date)}
                       <small>{task.type}</small>

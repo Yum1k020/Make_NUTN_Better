@@ -258,9 +258,7 @@ export default function AgentExplanationPanel({
           </details>
         </div>
       ) : (
-        <p className="empty-state">
-          按下「預覽排程＋AI 建議」，可查看框架如何呼叫既有排程工具。
-        </p>
+        <p className="empty-state">可在讀書計畫預覽中請 AI 說明這次的排程。</p>
       )}
       {workflow && (
         <details>

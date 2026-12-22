@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import Icon from "./Icon.jsx";
+import { checkPlannedCourses } from "../lib/plannerApiClient.js";
 
 function RequirementOverview({ rule }) {
   const requirements = rule?.credit_requirements;
@@ -71,20 +72,66 @@ function ProgramCard({ program, plannedCourseNames }) {
 }
 
 export default function CoursePlanner({
-  plannedCourseIds,
+  plannedCourses,
   onToggleCourse,
   academic,
   initialCatalog = "department_required",
 }) {
   const [catalog, setCatalog] = useState(initialCatalog);
   const [query, setQuery] = useState("");
+  const [review, setReview] = useState(null);
+  const [checking, setChecking] = useState(false);
+  async function reviewCourse(course) {
+    setReview(null);
+    setChecking(true);
+    try {
+      const result = await checkPlannedCourses(
+        [
+          ...plannedCourses.map(({ course_id, offering_id }) => ({
+            course_id,
+            offering_id,
+          })),
+          { course_id: course.id },
+        ],
+        academic.profile.current_semester_id || "semester-115-1",
+      );
+      const prerequisite = result.prerequisite_checks.find(
+        (item) => item.course_id === course.id,
+      );
+      const missing = (prerequisite?.missing_course_ids || []).map(
+        (id) => courses.find((c) => c.id === id)?.name || id,
+      );
+      const notices = [];
+      if (result.duplicate_courses.includes(course.id))
+        notices.push("這門課已在規劃中。");
+      if (
+        result.warnings.some(
+          (w) => w.course_id === course.id && w.code === "ALREADY_PASSED",
+        )
+      )
+        notices.push("修課紀錄顯示這門課已通過。");
+      if (prerequisite?.status === "not_met")
+        notices.push("先修條件尚未滿足，請查看 " + missing.join("、") + "。");
+      if (prerequisite?.status === "needs_confirmation")
+        notices.push("先修條件待系所確認。");
+      if (result.schedule_conflicts.length)
+        notices.push("目前清單包含已知時段衝突。");
+      if (!result.schedule_check_complete)
+        notices.push("尚缺班別時段，選課前請確認是否衝堂。");
+      setReview({ id: course.id, notices });
+    } catch (error) {
+      setReview({ id: course.id, error: error.message });
+    } finally {
+      setChecking(false);
+    }
+  }
   const courses = academic.courses || [];
   const rule = academic.rule;
   const programs = academic.programs || [];
   const enrollments = academic.enrollments || [];
   const plannedIdSet = useMemo(
-    () => new Set(plannedCourseIds),
-    [plannedCourseIds],
+    () => new Set(plannedCourses.map((course) => course.course_id)),
+    [plannedCourses],
   );
   const planned = useMemo(
     () => courses.filter((course) => plannedIdSet.has(course.id)),
@@ -197,10 +244,58 @@ export default function CoursePlanner({
                           : "primary-button small"
                       }
                       aria-pressed={selected}
-                      onClick={() => onToggleCourse(course.id)}
+                      disabled={checking}
+                      onClick={() =>
+                        selected
+                          ? onToggleCourse(course.id)
+                          : reviewCourse(course)
+                      }
                     >
                       {selected ? "移出規劃" : "加入規劃"}
                     </button>
+                    {!selected && review?.id === course.id && (
+                      <div className="course-review" role="status">
+                        <strong>加入前檢查</strong>
+                        {review.error ? (
+                          <p>{review.error}</p>
+                        ) : (
+                          <>
+                            {review.notices.length ? (
+                              <ul>
+                                {review.notices.map((message) => (
+                                  <li key={message}>{message}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p>已完成先修與時段檢查。</p>
+                            )}
+                            <button
+                              type="button"
+                              className="primary-button small"
+                              disabled={checking}
+                              onClick={async () => {
+                                setChecking(true);
+                                try {
+                                  await onToggleCourse(course.id);
+                                  setReview(null);
+                                } finally {
+                                  setChecking(false);
+                                }
+                              }}
+                            >
+                              確認加入清單
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="text-link"
+                          onClick={() => setReview(null)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    )}
                   </article>
                 );
               })}

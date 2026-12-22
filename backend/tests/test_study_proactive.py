@@ -84,3 +84,19 @@ def test_quiet_hours_and_expired_exam(client):
 def test_no_client_clock_override(client):
     response = client.get("/api/v1/study-proactive/check?now=2026-09-17")
     assert response.status_code == 422
+
+
+def test_reading_deadline_includes_today_and_only_suggests_within_the_daily_limit(client):
+    data = {"course_id": "course-demo-001", "start_date": "2026-09-17", "exam_date": None,
+            "finish_by": "2026-09-17", "session_minutes": 60, "daily_limit_minutes": 60,
+            "target_minutes": 120, "allowed_windows": [
+                {"weekday": 4, "start_time": "13:00", "end_time": "18:00"}]}
+    saved = client.post("/api/v1/study-plans", json=data).json["data"]
+    path = "/api/v1/study-plans/" + saved["plan_id"] + "/sessions"
+    assert client.put(path, json={"plan_version": saved["plan_version"], "sessions": [{
+        "title": "複習", "starts_at": "2026-09-17T13:00:00+08:00",
+        "ends_at": "2026-09-17T14:00:00+08:00"}]}).status_code == 200
+    result = inspect(client)
+    assert (result["decision"], result["deadlineType"], result["daysLeft"]) == ("suggest", "reading", 0)
+    assert result["observation"]["unscheduledMinutes"] == 60
+    assert result["suggestedSlot"] is None

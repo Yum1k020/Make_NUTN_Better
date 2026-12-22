@@ -38,7 +38,7 @@ def register(app):
     @app.route("/api/v1/account", methods=["GET", "POST", "DELETE"])
     def account():
         if not registry.exists():
-            return {"mode": "demo"}
+            return {"mode": "demo", **({"sampleWorkspace": True, "onlineAI": app.config.get("PRESENTATION_AI", False)} if app.config.get("PRESENTATION_DEMO") else {})}
         if request.method == "DELETE":
             session.clear()
         if request.method == "POST":

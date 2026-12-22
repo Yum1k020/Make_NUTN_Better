@@ -35,6 +35,7 @@ export default function GraduationProgress({
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [memoryReason, setMemoryReason] = useState("");
+  const online = window.studyAccount?.onlineAI !== false;
   const [fixtureMode, setFixtureMode] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
   const memory = useRef(null);
@@ -190,7 +191,7 @@ export default function GraduationProgress({
           {error}
         </p>
       )}
-      {progress && (
+      {!loading && progress && (
         <>
           {progress.rule_set_id !== "nutn-csie-115-integrated-v2" && (
             <p role="alert" className="graduation-notice">
@@ -310,13 +311,20 @@ export default function GraduationProgress({
           <section className="panel graduation-section" aria-live="polite">
             <h2>缺項說明與下一步</h2>
             <p>
-              {fixtureMode
-                ? "合成測試模式：使用虛構資料與固定測試回應，不連線 OpenAI，不傳送學業資料。"
-                : "按下後會將去識別的規則版本、學分／場次及達標狀態由後端送至 OpenAI，不傳姓名、學號或成績明細。"}
+              {!online && !fixtureMode
+                ? "目前使用本機規則計算畢業進度。接上模型後可逐項說明缺口。"
+                : fixtureMode
+                  ? "合成測試模式：使用虛構資料與固定測試回應，不連線 OpenAI，不傳送學業資料。"
+                  : "按下後會將去識別的規則版本、學分／場次及達標狀態由後端送至 OpenAI，不傳姓名、學號或成績明細。"}
             </p>
             <button
               className="primary-button"
-              disabled={busy || loading || !progress.checks.length}
+              disabled={
+                busy ||
+                loading ||
+                !progress.checks.length ||
+                (!online && !fixtureMode)
+              }
               onClick={generateExplanation}
             >
               {busy

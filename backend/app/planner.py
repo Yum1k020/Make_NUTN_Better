@@ -24,6 +24,7 @@ from .planner_logic import (
 from .planner_schedule import available, calendar, check, validate_exclude
 from .planner_graduation import MAPS, lectures, programs, progress, rules
 from .planner_checks import dashboard, planned_check
+from .planner_preview import confirm_schedule, current_plan, preview_schedule, saved_schedule
 
 routes = Blueprint("planner", __name__, url_prefix="/api/v1", description="固定測試使用者的安排系統；無正式登入或 AI")
 
@@ -48,7 +49,7 @@ def endpoint(func):
                 response = current_app.response_class(status=204)
             db = g.get("planner_transaction")
             if db is not None:
-                if request.method not in ("GET",) and request.path not in ("/api/v1/schedule/conflicts", "/api/v1/schedule/availability", "/api/v1/planned-courses/check", "/api/v1/personal-events/study-adjustment/preview") and not request.path.endswith("/generate"):
+                if request.method not in ("GET",) and request.path not in ("/api/v1/schedule/conflicts", "/api/v1/schedule/availability", "/api/v1/planned-courses/check", "/api/v1/personal-events/study-adjustment/preview", "/api/v1/study-schedule/preview") and not request.path.endswith("/generate"):
                     stage("L5")
                 db.commit()
                 stage("L6")
@@ -248,14 +249,6 @@ def study_plan_input(value):
     )
 
 
-def current_study_schedule(db):
-    plans = records(db, "study-plans")
-    if not plans:
-        return None
-    plan = max(plans, key=lambda item: (item["updated_at"], item["plan_id"]))
-    return {"plan": output(db, "study-plans", plan), **session_result(db, plan)}
-
-
 def event_adjustment_input(confirm=False):
     _, fields, required, defaults = RESOURCE["personal-events"]
 
@@ -288,7 +281,32 @@ def event_adjustment_commit():
     db = transaction(True)
     old = owned(db, "personal-events", payload["event_id"]) if payload.get("event_id") else None
     saved = apply_adjustment(db, payload["event"], old, payload["preview_token"])
-    return {"data": {"event": saved, "study_schedule": current_study_schedule(db)}}
+    return {"data": {"event": saved, "study_schedule": saved_schedule(db, current_plan(db))}}
+
+
+def schedule_input():
+    return shape(body(), {
+        "plan": (study_plan_input, False),
+        "sessions": (lambda value: interval_items(value, True, True), False),
+    }, ["plan", "sessions"])
+
+
+@routes.post("/study-schedule/preview")
+@endpoint
+def study_preview_route():
+    query({})
+    payload = schedule_input()
+    return {"data": preview_schedule(transaction(), payload["plan"], payload["sessions"])}
+
+
+@routes.post("/study-schedule/confirm")
+@endpoint
+def study_confirm_route():
+    query({})
+    payload = shape(body(), {"preview_token": ID, "confirmed": (boolean, False)}, ["preview_token", "confirmed"])
+    if not payload["confirmed"]:
+        invalid("confirmed", "請先確認要存入課表的時段")
+    return {"data": confirm_schedule(transaction(True), payload["preview_token"])}
 
 
 @routes.route("/study-schedule", methods=["GET", "PUT"])
@@ -297,20 +315,19 @@ def study_schedule_route():
     """Load or transactionally replace the single schedule used by the React UI."""
     query({})
     if request.method == "GET":
-        return {"data": current_study_schedule(transaction())}
+        db = transaction()
+        return {"data": saved_schedule(db, current_plan(db))}
 
-    payload = shape(
-        body(),
-        {
-            "plan": (study_plan_input, False),
-            "sessions": (lambda value: interval_items(value, True, True), False),
-        },
-        ["plan", "sessions"],
-    )
+    payload = schedule_input()
+    if {"finish_by", "finish_by_source"} & payload["plan"].keys():
+        invalid("plan", "請先預覽計畫，再確認存入課表")
     db = transaction(True)
     # Remove the previous UI plan inside this transaction. Any later validation
     # failure rolls back both the deletion and the attempted replacement.
-    for old in records(db, "study-plans"):
+    old = current_plan(db)
+    if old and request.if_none_match.star_tag:
+        raise Problem(412, "SCHEDULE_ALREADY_EXISTS", "課表已有讀書計畫，請查看最新資料。")
+    if old:
         delete(db, "study-plans", old)
     plan = save(db, "study-plans", payload["plan"])
     result = replace_sessions(

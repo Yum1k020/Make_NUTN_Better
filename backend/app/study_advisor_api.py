@@ -274,13 +274,15 @@ def _planner_draft(
     hours = total_minutes / 60
     if hours > 100:
         return None
-    exam_date = (
+    finish_by = (
         date.fromisoformat(context["currentDate"])
-        + timedelta(days=strategy["horizonDays"])
+        + timedelta(days=strategy["horizonDays"] - 1)
     ).isoformat()
     return {
         "courseName": course_name,
-        "examDate": exam_date,
+        "finishBy": finish_by,
+        "dailyLimitMinutes": strategy["dailyMinutes"],
+        "examDate": None,
         "hours": hours,
         "sessionHours": context["sessionHours"],
         "allowedPeriods": context["allowedPeriods"],

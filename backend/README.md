@@ -42,7 +42,7 @@
 
 - 待辦：`GET/POST /api/v1/tasks`、`PATCH/DELETE /api/v1/tasks/{id}`。
 - 私人行程：`GET/POST /api/v1/personal-events`、`PATCH/DELETE /api/v1/personal-events/{id}`。
-- 讀書計畫：`GET/PUT /api/v1/study-schedule` 會在同一個交易中替換目前計畫及全部時段；單筆調整沿用 `/api/v1/study-sessions/{id}` 與版本檢查。
+- **讀書計畫**。以 `POST /api/v1/study-schedule/preview` 核對兩種期限與可用時間，再由 `POST /api/v1/study-schedule/confirm` 驗證明確確認及預覽憑據，於同一交易更新目前計畫。讀取用 `GET /api/v1/study-schedule`，單筆調整沿用 `/api/v1/study-sessions/{id}` 與版本檢查。
 - 115 修課規劃：`/api/v1/planned-courses`；整合規格的 25 門必修與 35 門選修使用穩定 ID 保存在獨立 `ui_courses` 參照表，不混入既有六筆合成 `/courses` 查詢結果。
 - 偏好記憶：`GET/PUT/DELETE /api/v1/study-memory/preference`；保存於 `study_preferences` 與 `study_preference_operations`，保留明確確認、版本、期限、撤回與 operation ID 冪等。
 

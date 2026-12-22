@@ -322,6 +322,30 @@ def test_request_schema_rejects_unknown_fields():
         normalize_request(request_payload(secret="no"))
 
 
+@pytest.mark.parametrize(("finish_by", "exam_date", "last_day"), [
+    ("2026-09-17", None, "2026-09-17"),
+    (None, "2026-09-19", "2026-09-18"),
+    ("2026-09-20", "2026-09-19", "2026-09-18"),
+    ("2026-09-18", "2026-09-22", "2026-09-18"),
+])
+def test_goal_day_is_inclusive_and_exam_day_is_excluded(finish_by, exam_date, last_day):
+    data = request_payload(finishBy=finish_by, examDate=exam_date, hours=100,
+                           sessionHours=1, startTime="20:05", allowedPeriods=["evening"],
+                           weeklyClasses=[], personalEvents=[])
+    plan = get_validated_study_plan(data)
+    assert max(s["date"] for s in plan["sessions"]) == last_day
+    assert min(s["start"] for s in plan["sessions"] if s["date"] == data["startDate"]) == "20:30"
+
+
+def test_remainder_follows_last_full_session_in_a_two_day_preview():
+    data = request_payload(finishBy="2026-09-18", examDate=None, hours=4.5, sessionHours=2,
+                           allowedPeriods=["afternoon"], weeklyClasses=[], personalEvents=[])
+    plan = get_validated_study_plan(data)
+    assert plan["remainingMinutes"] == 0
+    last = plan["sessions"][-1]
+    assert (last["date"], last["start"], last["end"]) == ("2026-09-18", "15:00", "15:30")
+
+
 def test_request_schema_rejects_invalid_weekly_class():
     invalid = [
         {
@@ -378,3 +402,29 @@ def test_health_does_not_claim_live_provider(monkeypatch, tmp_path):
     assert response.get_json()["authentication"] == "Server-side API key"
     assert response.get_json()["liveChecked"] is False
     assert "health-test-secret" not in response.get_data(as_text=True)
+
+
+def test_coordinator_masks_calendar_labels_and_respects_the_daily_budget():
+    data = request_payload(examDate=None, finishBy="2026-09-18", dailyLimitMinutes=120)
+    calls = []
+
+    class RecordingProvider(FakeProvider):
+        def choose_tool(self, request):
+            calls.append(request)
+            return super().choose_tool(request)
+
+        def review_plan(self, packet, **options):
+            calls.append(packet)
+            return super().review_plan(packet, **options)
+
+        def summarize(self, history, plan, expert_review=None):
+            calls.append((history, plan, expert_review))
+            return super().summarize(history, plan, expert_review)
+
+    result = StudyAgentService(provider_factory=RecordingProvider).run(data)
+    assert result["plan"]["scheduledMinutes"] == 240
+    assert result["plan"]["remainingMinutes"] == 120
+    for row in data["weeklyClasses"] + data["personalEvents"]:
+        for field in ("id", "title", "location"):
+            assert row[field] not in repr(calls)
+    assert len(calls) == 3

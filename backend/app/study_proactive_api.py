@@ -1,14 +1,15 @@
 """Week 13: opt-in, read-only proactive study suggestions using SQLite."""
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timedelta
 from hashlib import sha256
 
 from flask import current_app
 from flask_smorest import Blueprint
 
 from .planner import endpoint, transaction
-from .planner_core import TZ, at, day, moment, query, records, course_snapshot
+from .planner_core import TZ, at, day, moment, query, records, course_snapshot, study_end_date
 from .planner_logic import plan_sessions, summary
-from .planner_schedule import available, check, plan_windows
+from .planner_schedule import available, check, minutes, plan_windows
 
 routes = Blueprint("study-proactive", __name__, url_prefix="/api/v1/study-proactive")
 
@@ -30,10 +31,14 @@ def decision(db, now):
     if not plans:
         return result
     plan = max(plans, key=lambda p: (p["updated_at"], p["plan_id"]))
-    exam = day(plan["exam_date"])
-    days_left = (exam - now.date()).days
+    cutoff = study_end_date(plan.get("exam_date"), plan.get("finish_by"))
+    is_exam = plan.get("exam_date") == cutoff.isoformat()
+    deadline = cutoff if is_exam else day(plan["finish_by"])
+    days_left = (deadline - now.date()).days
+    result["deadlineType"] = "exam" if is_exam else "reading"
+    result["deadlineDate"] = deadline.isoformat()
     result["daysLeft"] = days_left
-    if days_left <= 0 or days_left > 7:
+    if now.date() >= cutoff or days_left > 7:
         result["reason"] = "outside_reminder_window"
         return result
     if not 8 <= now.hour < 22:
@@ -54,7 +59,7 @@ def decision(db, now):
         incomplete |= not checked["check_complete"]
 
     start = max(now, at(day(plan["start_date"])))
-    end = at(exam)
+    end = at(cutoff)
     windows = [(max(a, start), b) for a, b in plan_windows(plan) if b > start]
     free = available(db, start, end, windows)
     incomplete |= not free["check_complete"]
@@ -89,11 +94,17 @@ def decision(db, now):
     reason = "unknown_class_time" if incomplete else ("schedule_conflict" if conflicts else "unscheduled_minutes")
     slot = None
     if not incomplete and gap > 0:
-        duration = min(gap, plan["session_minutes"])
+        daily = Counter()
+        for saved in sessions:
+            a, b = moment(saved["starts_at"]), moment(saved["ends_at"])
+            daily[a.date()] += minutes(a, b)
+        limit = plan.get("daily_limit_minutes")
         for candidate in free["free_slots"]:
-            if candidate["duration_minutes"] >= duration:
-                finish = moment(candidate["starts_at"])
-                from datetime import timedelta
+            finish = moment(candidate["starts_at"])
+            duration = min(gap, plan["session_minutes"])
+            if limit:
+                duration = min(duration, limit - daily[finish.date()])
+            if 0 < duration <= candidate["duration_minutes"]:
                 slot = {
                     "startsAt": candidate["starts_at"],
                     "endsAt": (finish + timedelta(minutes=duration)).isoformat(),

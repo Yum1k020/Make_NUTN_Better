@@ -19,6 +19,7 @@ from .study_agent_openai import (
     OpenAIResponsesClient,
 )
 from .study_safety import inspect_untrusted_context
+from .planner_core import study_end_date
 
 
 routes = Blueprint(
@@ -92,12 +93,23 @@ def _number(value: Any, minimum: float, maximum: float, field: str) -> float:
 def normalize_request(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("Request body 必須是 JSON object。")
-    if set(payload) != REQUEST_FIELDS:
+    if not REQUEST_FIELDS <= payload.keys() <= REQUEST_FIELDS | {"finishBy", "startTime", "dailyLimitMinutes"}:
         raise ValueError("Request body 欄位不完整或包含未允許欄位。")
     start_date = _iso_date(payload["startDate"], "startDate")
-    exam_date = _iso_date(payload["examDate"], "examDate")
-    if exam_date <= start_date:
-        raise ValueError("考試日期必須晚於規劃起始日。")
+    start_time = payload.get("startTime")
+    if start_time is not None and (not isinstance(start_time, str) or not TIME_RE.fullmatch(start_time)):
+        raise ValueError("startTime 必須是 HH:mm。")
+    exam_date = None if payload["examDate"] is None else _iso_date(payload["examDate"], "examDate")
+    finish_by = None if payload.get("finishBy") is None else _iso_date(payload["finishBy"], "finishBy")
+    try:
+        end = study_end_date(exam_date, finish_by)
+    except OverflowError as error:
+        raise ValueError("讀完期限超出日期範圍。") from error
+    if end <= date.fromisoformat(start_date):
+        raise ValueError("讀完期限要在起始日當天或之後，考試日期要晚於起始日。")
+    limit = payload.get("dailyLimitMinutes")
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 1440):
+        raise ValueError("dailyLimitMinutes 須為 1 至 1440 的整數。")
     hours = _number(payload["hours"], 0.5, 100, "hours")
     session_hours = _number(payload["sessionHours"], 0.5, 4, "sessionHours")
     periods = payload["allowedPeriods"]
@@ -177,7 +189,10 @@ def normalize_request(payload: Any) -> dict[str, Any]:
         )
     return {
         "startDate": start_date,
+        **({"dailyLimitMinutes": limit} if limit is not None else {}),
+        **({"startTime": start_time} if start_time else {}),
         "examDate": exam_date,
+        **({"finishBy": finish_by} if finish_by else {}),
         "hours": int(hours) if hours.is_integer() else hours,
         "sessionHours": int(session_hours) if session_hours.is_integer() else session_hours,
         "allowedPeriods": list(periods),
@@ -185,6 +200,17 @@ def normalize_request(payload: Any) -> dict[str, Any]:
         "weeklyClasses": normalized_classes,
         "personalEvents": normalized_events,
     }
+
+
+def _model_schedule_context(data):
+    """Keep scheduling constraints while removing calendar labels before model calls."""
+    model_data = dict(data)
+    for field, prefix in (("weeklyClasses", "class"), ("personalEvents", "event")):
+        model_data[field] = [
+            dict(row, id=f"{prefix}-{index}", title="已占用", location="")
+            for index, row in enumerate(data[field], start=1)
+        ]
+    return model_data
 
 
 def _minutes(value: str) -> int:
@@ -241,14 +267,21 @@ def get_validated_study_plan(payload: dict[str, Any]) -> dict[str, Any]:
     usual = round(data["sessionHours"] * 60)
     sessions: list[dict[str, Any]] = []
     remaining = target
+    limit = data.get("dailyLimitMinutes")
+    daily = {}
     found_slot = True
-    days = _dates(data["startDate"], data["examDate"])
+    days = _dates(data["startDate"], study_end_date(data["examDate"], data.get("finishBy")).isoformat())
+    first_minute = _minutes(data.get("startTime", "00:00"))
+    latest_end = ""
     while remaining > 0 and found_slot:
         found_slot = False
         for day in days:
             if remaining <= 0:
                 break
-            duration = min(usual, remaining)
+            used = daily.get(day, 0)
+            duration = min(usual, remaining, limit - used) if limit else min(usual, remaining)
+            if duration <= 0:
+                continue
             occupied = _occupied_on(
                 day,
                 data["weeklyClasses"],
@@ -259,17 +292,22 @@ def get_validated_study_plan(payload: dict[str, Any]) -> dict[str, Any]:
             for period in data["allowedPeriods"]:
                 lower, upper = PERIODS[period]
                 for start in range(lower, upper - duration + 1, 30):
+                    if day == data["startDate"] and start < first_minute:
+                        continue
                     candidate = {
                         "date": day,
                         "start": _time(start),
                         "end": _time(start + duration),
                     }
+                    if not limit and duration < usual and f"{day}T{candidate['start']}" < latest_end:
+                        continue
                     if all(not _overlaps(candidate, event) for event in occupied):
                         selected = candidate
                         break
                 if selected:
                     break
             if selected:
+                latest_end = max(latest_end, f"{day}T{selected['end']}")
                 sessions.append(
                     {
                         **selected,
@@ -279,6 +317,7 @@ def get_validated_study_plan(payload: dict[str, Any]) -> dict[str, Any]:
                         "tone": "amber",
                     }
                 )
+                daily[day] = used + duration
                 remaining -= duration
                 found_slot = True
     result = {
@@ -298,8 +337,10 @@ def verify_plan(request_data: dict[str, Any], plan: dict[str, Any]) -> list[str]
     if not isinstance(sessions, list):
         return ["排程結果缺少 sessions。"]
     total = 0
+    daily = {}
     ids = set()
     accepted: list[dict[str, Any]] = []
+    end_date = study_end_date(request_data["examDate"], request_data.get("finishBy")).isoformat()
     for item in sessions:
         if not isinstance(item, dict) or not {
             "id",
@@ -312,8 +353,10 @@ def verify_plan(request_data: dict[str, Any], plan: dict[str, Any]) -> list[str]
         if item["id"] in ids:
             issues.append("複習時段 ID 重複。")
         ids.add(item["id"])
-        if not request_data["startDate"] <= item["date"] < request_data["examDate"]:
+        if not request_data["startDate"] <= item["date"] < end_date:
             issues.append("複習時段超出日期範圍。")
+        if item["date"] == request_data["startDate"] and item["start"] < (request_data.get("startTime") or "00:00"):
+            issues.append("複習時段早於可開始時間。")
         duration = _minutes(item["end"]) - _minutes(item["start"])
         if duration <= 0:
             issues.append("複習時段長度錯誤。")
@@ -334,6 +377,9 @@ def verify_plan(request_data: dict[str, Any], plan: dict[str, Any]) -> list[str]
         if any(_overlaps(item, event) for event in occupied):
             issues.append("複習時段與既有行程重疊。")
         total += duration
+        daily[item["date"]] = daily.get(item["date"], 0) + duration
+        if request_data.get("dailyLimitMinutes") and daily[item["date"]] > request_data["dailyLimitMinutes"]:
+            issues.append("複習時段超過每日上限。")
         accepted.append(item)
     target = round(request_data["hours"] * 60)
     if plan.get("scheduledMinutes") != total:
@@ -394,6 +440,8 @@ def _build_expert_packet(
             "courseName": request_data["courseName"],
             "startDate": request_data["startDate"],
             "examDate": request_data["examDate"],
+            **({"finishBy": request_data["finishBy"]} if request_data.get("finishBy") else {}),
+            **({"dailyLimitMinutes": request_data["dailyLimitMinutes"]} if request_data.get("dailyLimitMinutes") else {}),
             "hours": request_data["hours"],
             "sessionHours": request_data["sessionHours"],
             "allowedPeriods": request_data["allowedPeriods"],
@@ -571,6 +619,7 @@ def _build_agent_data_package(
             "courseName": request_data["courseName"],
             "startDate": request_data["startDate"],
             "examDate": request_data["examDate"],
+            **({"finishBy": request_data["finishBy"]} if request_data.get("finishBy") else {}),
             "targetMinutes": round(float(request_data["hours"]) * 60),
             "sessionMinutes": round(float(request_data["sessionHours"]) * 60),
             "allowedPeriods": list(request_data["allowedPeriods"]),
@@ -670,7 +719,8 @@ class StudyAgentService:
         provider_name = getattr(provider, "provider_name", "OpenAI Responses API")
         authentication = getattr(provider, "authentication", "Server-side API key")
         framework = getattr(provider, "framework", "OpenAI Responses API")
-        function_call, history, selection_meta = provider.choose_tool(normalized)
+        model_data = _model_schedule_context(normalized)
+        function_call, history, selection_meta = provider.choose_tool(model_data)
         if function_call.get("name") != TOOL_NAME:
             workflow["stages"].append(
                 _stage("model-tool-call", "模型工具選擇", "rejected", toolCalls=1)
@@ -706,7 +756,7 @@ class StudyAgentService:
                 422,
                 workflow=workflow,
             ) from error
-        if model_args != normalized:
+        if model_args != model_data:
             workflow["stages"].append(
                 _stage("validate-tool-args", "工具參數驗證", "rejected", toolCalls=0)
             )
@@ -728,7 +778,7 @@ class StudyAgentService:
             )
         )
 
-        plan = self.tool(model_args)
+        plan = self.tool(normalized)
         workflow["stages"].append(
             _stage(
                 "execute-tool",

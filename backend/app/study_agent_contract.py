@@ -49,14 +49,17 @@ def tool_declaration() -> dict[str, Any]:
     return {
         "name": TOOL_NAME,
         "description": (
-            "依課表、私人行程與考試需求，取得由確定性規則引擎計算並驗證的複習計畫。"
+            "依課表、私人行程與期限計算複習計畫。讀完日含當天，考試日不安排。"
             "這是唯讀預覽，不會建立或修改資料。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "startDate": {"type": "string"},
-                "examDate": {"type": "string"},
+                "startTime": {"type": ["string", "null"]},
+                "examDate": {"type": ["string", "null"]},
+                "finishBy": {"type": ["string", "null"]},
+                "dailyLimitMinutes": {"type": ["integer", "null"], "minimum": 1, "maximum": 1440},
                 "hours": {"type": "number"},
                 "sessionHours": {"type": "number"},
                 "allowedPeriods": {
@@ -72,7 +75,10 @@ def tool_declaration() -> dict[str, Any]:
             },
             "required": [
                 "startDate",
+                "startTime",
                 "examDate",
+                "finishBy",
+                "dailyLimitMinutes",
                 "hours",
                 "sessionHours",
                 "allowedPeriods",

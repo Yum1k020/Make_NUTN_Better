@@ -13,10 +13,11 @@ export async function requestStudyProactive({
   return body.data;
 }
 
-export function isNewSuggestion(result, feedback) {
+export function isNewSuggestion(result, feedback, now = Date.now()) {
+  if (result?.decision !== "suggest" || !result.suggestionId) return false;
+  const previous = feedback[result.suggestionId];
   return (
-    result?.decision === "suggest" &&
-    Boolean(result.suggestionId) &&
-    !feedback[result.suggestionId]
+    !previous ||
+    (typeof previous.snoozeUntil === "number" && previous.snoozeUntil <= now)
   );
 }

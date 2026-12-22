@@ -16,7 +16,7 @@ function initialMessages() {
       id: "advisor-welcome",
       role: "assistant",
       localOnly: true,
-      content: "還有多久要考試？只剩 45 分鐘也可以。",
+      content: "你想讀哪一科？告訴我還有幾天或幾分鐘，我可以幫你分配讀書時間。",
     },
   ];
 }
@@ -71,7 +71,42 @@ function StrategyCard({ strategy, plannerDraft, onApplyDraft }) {
   );
 }
 
-export default function StudyAdvisorChat({ context, onApplyDraft }) {
+function LocalDraft({ draft, courses, onApply }) {
+  const [selected, setSelected] = useState("");
+  const courseName = draft.courseName || selected;
+  return (
+    <div>
+      {!draft.courseName && (
+        <label className="field">
+          這次要讀哪一門課？
+          <select
+            value={selected}
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            <option value="">請選擇課程</option>
+            {courses.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button
+        type="button"
+        className="secondary-button"
+        disabled={!courseName}
+        onClick={() => onApply({ ...draft, courseName })}
+      >
+        帶入 {courseName} 排程 · 共 {draft.hours} 小時
+      </button>
+    </div>
+  );
+}
+
+export default function StudyAdvisorChat({
+  context,
+  onApplyDraft,
+  online = true,
+}) {
   const [messages, setMessages] = useState(initialMessages);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
@@ -121,6 +156,13 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
           draft: budget.draft,
         },
       ]);
+    if (!online) {
+      if (!budget)
+        setError(
+          "請告訴我科目和可用時間，例如「資料結構剩兩天，每天 90 分鐘」。",
+        );
+      return;
+    }
     setIsLoading(true);
     try {
       const response = await requestStudyAdvisorReply({
@@ -183,8 +225,10 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
             <span className="advisor-icon">
               <Icon name="book" size={20} />
             </span>
-            <h2 id="advisor-title">AI 學習顧問</h2>
-            <span className="agent-framework-badge">對話模式</span>
+            <h2 id="advisor-title">{online ? "AI 學習顧問" : "讀書方法"}</h2>
+            <span className="agent-framework-badge">
+              {online ? "對話模式" : "本機規則"}
+            </span>
           </div>
           <p className="subtle">輸入科目和剩餘時間，取得分段建議。</p>
         </div>
@@ -210,7 +254,9 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
                   {message.guide
                     ? "即時分配 · 本機規則"
                     : message.role === "assistant"
-                      ? "AI 顧問"
+                      ? online
+                        ? "AI 顧問"
+                        : "讀書助手"
                       : "你"}
                 </span>
                 <div className="advisor-message-bubble">
@@ -234,13 +280,11 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
                     <p style={{ whiteSpace: "pre-line" }}>{message.content}</p>
                   )}
                   {message.draft && (
-                    <button
-                      className="secondary-button"
-                      onClick={() => onApplyDraft(message.draft)}
-                    >
-                      帶入 {message.draft.courseName} 排程 · 共{" "}
-                      {message.draft.hours} 小時
-                    </button>
+                    <LocalDraft
+                      draft={message.draft}
+                      courses={context.availableCourseNames}
+                      onApply={onApplyDraft}
+                    />
                   )}
                   <StrategyCard
                     strategy={message.strategy}
@@ -275,7 +319,7 @@ export default function StudyAdvisorChat({ context, onApplyDraft }) {
 
           <form className="advisor-composer" onSubmit={sendMessage}>
             <label htmlFor="advisor-message" className="sr-only">
-              詢問 AI 學習顧問
+              {online ? "詢問 AI 學習顧問" : "輸入科目與可用時間"}
             </label>
             <textarea
               id="advisor-message"

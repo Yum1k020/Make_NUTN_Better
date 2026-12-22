@@ -96,9 +96,18 @@ function asTime(value) {
   return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
 }
 
+export function studyEndDate(examDate, finishBy) {
+  const afterGoal = finishBy ? addDays(finishBy, 1) : null;
+  if (!afterGoal) return examDate || null;
+  return examDate && examDate < afterGoal ? examDate : afterGoal;
+}
+
 export function planStudySessions({
   startDate,
+  startTime,
   examDate,
+  finishBy,
+  dailyLimitMinutes,
   hours,
   sessionHours,
   allowedPeriods,
@@ -108,12 +117,14 @@ export function planStudySessions({
 }) {
   const targetMinutes = Math.round(Number(hours) * 60);
   const usualSessionMinutes = Math.round(Number(sessionHours) * 60);
+  const endDate = studyEndDate(examDate, finishBy);
   if (
     !Number.isFinite(targetMinutes) ||
     targetMinutes <= 0 ||
     !Number.isFinite(usualSessionMinutes) ||
     usualSessionMinutes <= 0 ||
-    examDate <= startDate
+    !endDate ||
+    endDate <= startDate
   ) {
     return {
       sessions: [],
@@ -125,11 +136,13 @@ export function planStudySessions({
   const dates = [];
   for (
     let date = startDate;
-    date < examDate && dates.length < 60;
+    date < endDate && dates.length < 60;
     date = addDays(date, 1)
   )
     dates.push(date);
   const sessions = [];
+  const daily = new Map();
+  let latestEnd = "";
   let remainingMinutes = targetMinutes;
   let foundSlot = true;
 
@@ -137,7 +150,13 @@ export function planStudySessions({
     foundSlot = false;
     for (const date of dates) {
       if (remainingMinutes <= 0) break;
-      const duration = Math.min(usualSessionMinutes, remainingMinutes);
+      const used = daily.get(date) || 0;
+      const duration = Math.min(
+        usualSessionMinutes,
+        remainingMinutes,
+        dailyLimitMinutes ? dailyLimitMinutes - used : Infinity,
+      );
+      if (duration <= 0) continue;
       const occupied = eventsOnDate(
         date,
         weeklyClasses,
@@ -153,11 +172,19 @@ export function planStudySessions({
           start + duration <= limits[1];
           start += 30
         ) {
+          if (date === startDate && startTime && start < minutes(startTime))
+            continue;
           const candidate = {
             date,
             start: asTime(start),
             end: asTime(start + duration),
           };
+          if (
+            !dailyLimitMinutes &&
+            duration < usualSessionMinutes &&
+            `${date}T${candidate.start}` < latestEnd
+          )
+            continue;
           if (occupied.every((event) => !overlaps(candidate, event))) {
             selected = candidate;
             break;
@@ -166,6 +193,8 @@ export function planStudySessions({
         if (selected) break;
       }
       if (selected) {
+        const end = `${date}T${selected.end}`;
+        if (end > latestEnd) latestEnd = end;
         sessions.push({
           ...selected,
           id: `study-${date}-${selected.start}`,
@@ -173,6 +202,7 @@ export function planStudySessions({
           location: "自行安排",
           tone: "amber",
         });
+        daily.set(date, used + duration);
         remainingMinutes -= duration;
         foundSlot = true;
       }

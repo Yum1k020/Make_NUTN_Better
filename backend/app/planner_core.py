@@ -48,6 +48,18 @@ def day(value):
     return date.fromisoformat(value)
 
 
+def study_end_date(exam_date, finish_by=None):
+    """Exclusive upper bound. A reading goal includes its final day."""
+    bounds = []
+    if exam_date:
+        bounds.append(day(exam_date))
+    if finish_by:
+        bounds.append(day(finish_by) + timedelta(days=1))
+    if not bounds:
+        raise ValueError("請填寫讀完期限或考試日期")
+    return min(bounds)
+
+
 def clock(value):
     if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
         raise ValueError("時間須為 HH:mm")
@@ -201,9 +213,11 @@ RESOURCE = {
                     "course_id": None, "due_time": None, "completed": False, "event_id": None}),
     "personal-events": ("event_id", {"title": TITLE, "starts_at": DATETIME, "ends_at": DATETIME,
         "location": (lambda v: string(v, 500), True)}, ["title", "starts_at", "ends_at"], {"location": None}),
-    "study-plans": ("plan_id", {"course_id": ID, "exam_task_id": NULL_ID, "start_date": DATE, "exam_date": DATE,
+    "study-plans": ("plan_id", {"course_id": ID, "exam_task_id": NULL_ID, "start_date": DATE,
+        "exam_date": (DATE[0], True), "finish_by": (DATE[0], True),
+        "finish_by_source": (choice("manual", "advisor"), True), "daily_limit_minutes": (integer, True),
         "target_minutes": (integer, False), "session_minutes": (integer, False), "allowed_windows": (weekly, False)},
-        ["course_id", "start_date", "exam_date", "target_minutes", "session_minutes", "allowed_windows"], {"exam_task_id": None}),
+        ["course_id", "start_date", "target_minutes", "session_minutes", "allowed_windows"], {"exam_task_id": None, "exam_date": None}),
     "planned-courses": ("planned_course_id", {"target_semester_id": ID, "course_id": ID, "offering_id": NULL_ID},
         ["target_semester_id", "course_id"], {"offering_id": None}),
     "study-sessions": ("session_id", {"title": TITLE, "starts_at": DATETIME, "ends_at": DATETIME},
@@ -241,6 +255,9 @@ def unpack(row):
     try:
         visible = {k: v for k, v in data.items() if k in fields}
         required = set(fields)
+        if row["kind"] == "study-plans":
+            # Its absence identifies older records whose date could have been inferred.
+            required.difference_update(("finish_by", "finish_by_source", "daily_limit_minutes"))
         if row["kind"] == "timetable-entries" and data.get("source_type") == "catalog" and visible.get("meetings") == []:
             visible.pop("meetings")
             required.remove("meetings")

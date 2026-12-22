@@ -28,7 +28,14 @@ test("only representable multi-day budgets can become drafts", () => {
   };
   const plan = sprint("剩兩天每天90分鐘", context);
   assert.equal(plan.draft.hours, 3);
-  assert.equal(plan.draft.examDate, "2027-01-02");
+  assert.equal(plan.draft.courseName, null);
+  assert.equal(
+    sprint("資料結構剩兩天每天90分鐘", context).draft.courseName,
+    "資料結構",
+  );
+  assert.equal(plan.draft.finishBy, "2027-01-01");
+  assert.equal(plan.draft.examDate, null);
+  assert.equal(plan.draft.dailyLimitMinutes, 90);
   assert.equal(sprint("剩45分鐘", context).draft, null);
   assert.equal(sprint("剩一天每天45分鐘", context).draft, null);
 });

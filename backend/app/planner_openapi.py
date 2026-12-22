@@ -35,7 +35,7 @@ def resource_schema(kind, patch=False):
     properties = {}
     for key, (_, nullable) in fields.items():
         schema = TEXT
-        if key in ("start_date", "exam_date", "due_date"):
+        if key in ("start_date", "exam_date", "finish_by", "due_date"):
             schema = DATE
         elif key == "due_time":
             schema = TIME
@@ -43,10 +43,14 @@ def resource_schema(kind, patch=False):
             schema = DATETIME
         elif key in ("target_minutes", "session_minutes"):
             schema = POSITIVE
+        elif key == "daily_limit_minutes":
+            schema = {"type": "integer", "minimum": 1, "maximum": 1440}
         elif key == "description":
             schema = {"type": "string", "maxLength": 5000, "default": ""}
         elif key == "priority":
             schema = {**enum("low", "medium", "high"), "default": "medium"}
+        elif key == "finish_by_source":
+            schema = enum("manual", "advisor")
         elif key == "title":
             schema = {"type": "string", "minLength": 1, "maxLength": 200}
         elif key in ("passed", "completed"):
@@ -69,6 +73,8 @@ def resource_schema(kind, patch=False):
         result["description"] = "title 必填；type 預設 todo。due_date 可省略或為 null；清除日期會清除時間。description 預設空字串，priority 預設 medium。"
     if kind == "enrollments":
         result["description"] = "finished 必須提供 boolean passed；in_progress 的 passed、grade 必須為 null；成績與 passed 必須一致。"
+    if kind == "study-plans":
+        result["description"] = "讀完期限 finish_by 含當日，考試日期 exam_date 排除當日。至少填一項，兩項皆有時採較早的界線。"
     return result
 
 
@@ -134,8 +140,12 @@ def register_docs(app, api):
          obj({"event": resource_schema("personal-events"), "event_id": {**TEXT, "nullable": True},
               "preview_token": {**TEXT, "maxLength": 64}}, ["event", "preview_token"]), []),
         ("/study-schedule", "get", "React UI 使用的目前複習計畫與已保存時段", None, []),
-        ("/study-schedule", "put", "在單一交易中取代 React UI 的複習計畫與時段",
+        ("/study-schedule", "put", "相容舊版單一日期格式；歷史資料遷移限尚無計畫時寫入",
          obj({"plan": resource_schema("study-plans"), "sessions": array(SESSION)}, ["plan", "sessions"]), []),
+        ("/study-schedule/preview", "post", "預覽讀書計畫與受影響的舊時段",
+         obj({"plan": resource_schema("study-plans"), "sessions": array(SESSION)}, ["plan", "sessions"]), []),
+        ("/study-schedule/confirm", "post", "確認預覽並存入課表",
+         obj({"preview_token": TEXT, "confirmed": {"type": "boolean", "enum": [True]}}, ["preview_token", "confirmed"]), []),
         ("/study-plans/{plan_id}/generate", "post", "生成候選，不保存；此端點不接受 body", None, [param("plan_id", required=True, location="path")]),
         ("/study-plans/{plan_id}/sessions", "get", "已保存時段、版本與時數摘要", None, [param("plan_id", required=True, location="path")]),
         ("/study-plans/{plan_id}/sessions", "put", "整組取代，空陣列代表清空", obj({"plan_version": VERSION, "sessions": array(SESSION)}, ["plan_version", "sessions"]), [param("plan_id", required=True, location="path")]),

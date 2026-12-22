@@ -3,7 +3,7 @@
 import os
 import secrets
 
-from flask import Flask, Blueprint as FlaskBlueprint, redirect
+from flask import Flask, Blueprint as FlaskBlueprint, redirect, send_from_directory
 from flask.views import MethodView
 from flask_smorest import Api, Blueprint
 from marshmallow import Schema, fields, validate
@@ -99,8 +99,14 @@ def create_app(test_config=None):
     from . import planner
     planner.init_app(app, api)
 
+    frontend = app.config.get("FRONTEND_DIST")
+    if frontend:
+        @app.get("/<path:filename>")
+        def frontend_file(filename):
+            return send_from_directory(frontend, filename)
+
     @app.get("/")
     def index():
-        return redirect("/docs")
+        return send_from_directory(frontend, "index.html") if frontend else redirect("/docs")
 
     return app

@@ -9,17 +9,16 @@ flowchart TD
     A[React 收集課表、期限與空檔] --> B{Flask 安全檢查}
     B -->|拒絕或無法檢查| C[停止，不寫入]
     B -->|通過| D[前端規則計算時段]
-    D -->|沒有空檔| E[提示調整條件]
-    D -->|有可用時段| F{預覽與確認}
-    F -->|取消| G[保留原計畫]
-    F -->|確認| H[Flask 驗證並寫入 SQLite]
-    H -->|成功| I[週曆顯示新計畫]
-    I -->|選用 Agent| J[取得說明並比對排程]
-    J -->|一致| K[顯示說明]
-    J -->|不一致或服務失敗| L[保留已儲存的規則排程]
+    D --> E[Flask 依目前課表核對時間和每日上限]
+    E -->|無時段| G[顯示時數缺口]
+    E -->|有時段| F[顯示新增、保留及移除的時段]
+    F -->|選用 AI 說明| J[協調代理與負荷檢查代理解釋預覽]
+    F -->|取消| K[保留原課表]
+    F -->|確認| H[重新檢查課表版本並寫入同一筆交易]
+    H --> I[週曆讀回時段及保留的完成紀錄]
 ```
 
-[StudyPlanner](../../frontend/src/components/StudyPlanner.jsx) 負責流程控制。它呼叫 [planStudySessions](../../frontend/src/lib/planner.js) 產生預覽，使用者確認後才呼叫 `onReplaceSchedule`。後端儲存失敗時，流程會在取得 Agent 說明前停止。
+`previewStudySchedule` 向後端取得候選與確認憑證。確認時間、目前帳號、課表占用或原計畫有變時，後端會要求重新預覽。相同憑證重送可讀回同一份結果。讀完日含當天，考試日當天排除。前端會核對 AI 說明中的時段和缺口是否與後端預覽一致。[預覽與確認](../../backend/app/planner_preview.py) · [學生操作畫面](../../frontend/src/components/StudyPlanner.jsx)
 
 ## AI 能做哪些事
 

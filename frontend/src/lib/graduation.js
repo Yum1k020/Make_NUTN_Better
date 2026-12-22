@@ -25,7 +25,8 @@ const apiBase = (import.meta.env?.VITE_GRADUATION_API_BASE || "").replace(
   "",
 );
 export async function graduationRequest(path, options = {}) {
-  const response = await fetch(`${apiBase}/api/v1/${path}`, options);
+  const base = globalThis.window?.studyAccount?.sampleWorkspace ? "" : apiBase;
+  const response = await fetch(`${base}/api/v1/${path}`, options);
   const payload = await response.json();
   if (!response.ok)
     throw new Error(payload.error?.message || "無法讀取畢業進度");

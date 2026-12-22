@@ -53,7 +53,7 @@ export class PlannerApiError extends Error {
 
 async function requestPayload(
   path,
-  { method = "GET", body, fetchImpl = globalThis.fetch } = {},
+  { method = "GET", body, headers, fetchImpl = globalThis.fetch } = {},
 ) {
   if (typeof fetchImpl !== "function")
     throw new PlannerApiError("目前無法連線後端。", {
@@ -61,7 +61,9 @@ async function requestPayload(
     });
   const response = await fetchImpl(`${API_ROOT}${path}`, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: body
+      ? { "Content-Type": "application/json", ...headers }
+      : headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 204) return null;
@@ -116,6 +118,7 @@ function taskFromApi(task) {
     backendId: task.task_id,
     title: task.title,
     course: courseFromTask(task),
+    courseId: task.course_id || null,
     description: task.description || "",
     date: task.due_date || "",
     time: task.due_time || "",
@@ -128,7 +131,7 @@ function taskToApi(task) {
   return {
     title: task.title,
     type: taskTypesToApi[task.type] || "todo",
-    course_id: courseNameToApiId[task.course] || null,
+    course_id: task.courseId || courseNameToApiId[task.course] || null,
     due_date: task.date || null,
     due_time: task.date && task.time ? task.time : null,
     description: uiCourseDescription(task.course),
@@ -193,20 +196,22 @@ function scheduleFromApi(schedule) {
   };
 }
 
+export async function loadStudySchedule(options = {}) {
+  return scheduleFromApi(await requestData("/study-schedule", options));
+}
+
 export async function loadPlannerState({
   fetchImpl = globalThis.fetch,
   targetSemesterId = TARGET_SEMESTER_115,
 } = {}) {
-  const [tasks, personalEvents, studySchedule, plannedCourses] =
-    await Promise.all([
-      loadTasks(fetchImpl),
-      requestData("/personal-events", { fetchImpl }),
-      requestData("/study-schedule", { fetchImpl }),
-      requestData(`/planned-courses?target_semester_id=${targetSemesterId}`, {
-        fetchImpl,
-      }),
-    ]);
-  const schedule = scheduleFromApi(studySchedule);
+  const [tasks, personalEvents, schedule, plannedCourses] = await Promise.all([
+    loadTasks(fetchImpl),
+    requestData("/personal-events", { fetchImpl }),
+    loadStudySchedule({ fetchImpl }),
+    requestData(`/planned-courses?target_semester_id=${targetSemesterId}`, {
+      fetchImpl,
+    }),
+  ]);
   return {
     tasks: tasks.map(taskFromApi),
     personalEvents: personalEvents.map(eventFromApi),
@@ -311,7 +316,14 @@ export async function loadApplicationState({
     loadPlannerState({ fetchImpl, targetSemesterId }),
     loadAcademicState({ fetchImpl, profile }),
   ]);
-  return { ...planner, academic };
+  const courseNames = new Map(
+    academic.courses.map((course) => [course.id, course.name]),
+  );
+  const tasks = planner.tasks.map((task) => ({
+    ...task,
+    course: task.course || courseNames.get(task.courseId) || "",
+  }));
+  return { ...planner, tasks, academic };
 }
 
 export async function saveTask(item, options = {}) {
@@ -392,6 +404,18 @@ export async function deletePersonalEvent(item, options = {}) {
   });
 }
 
+export async function checkPlannedCourses(
+  items,
+  targetSemesterId,
+  options = {},
+) {
+  return requestData("/planned-courses/check", {
+    ...options,
+    method: "POST",
+    body: { target_semester_id: targetSemesterId, items },
+  });
+}
+
 export async function addPlannedCourse(
   courseId,
   targetSemesterId = TARGET_SEMESTER_115,
@@ -425,34 +449,68 @@ function allowedWindows(periods) {
   );
 }
 
-export async function replaceStudySchedule(
-  { request, sessions },
-  options = {},
-) {
+function scheduleInput({ request, sessions }) {
   const courseId = studyCourseToApiId[request.courseId] || request.courseId;
   if (!courseId)
     throw new PlannerApiError("這門示範課程尚未對應到後端課程資料。", {
       code: "COURSE_MAPPING_MISSING",
     });
+  return {
+    plan: {
+      course_id: courseId,
+      exam_task_id: request.examTaskId || null,
+      start_date: request.startDate,
+      exam_date: request.examDate || null,
+      ...("finishBy" in request
+        ? {
+            finish_by: request.finishBy || null,
+            daily_limit_minutes: request.dailyLimitMinutes || null,
+            finish_by_source: request.finishBy
+              ? request.finishBySource || "manual"
+              : null,
+          }
+        : {}),
+      target_minutes: Math.round(Number(request.hours) * 60),
+      session_minutes: Math.round(Number(request.sessionHours) * 60),
+      allowed_windows: allowedWindows(request.allowedPeriods),
+    },
+    sessions: sessions.map((session) => ({
+      title: session.title,
+      starts_at: `${session.date}T${session.start}:00+08:00`,
+      ends_at: `${session.date}T${session.end}:00+08:00`,
+    })),
+  };
+}
+
+export async function previewStudySchedule(input, options = {}) {
+  const result = await requestData("/study-schedule/preview", {
+    ...options,
+    method: "POST",
+    body: scheduleInput(input),
+  });
+  return {
+    token: result.preview_token,
+    previous: scheduleFromApi(result.previous),
+    sessions: result.sessions.map((session) => sessionFromApi(session)),
+    scheduledMinutes: result.scheduled_minutes,
+    remainingMinutes: result.remaining_minutes,
+  };
+}
+
+export async function confirmStudySchedule(token, options = {}) {
+  const schedule = await requestData("/study-schedule/confirm", {
+    ...options,
+    method: "POST",
+    body: { preview_token: token, confirmed: true },
+  });
+  return scheduleFromApi(schedule);
+}
+
+export async function replaceStudySchedule(input, options = {}) {
   const schedule = await requestData("/study-schedule", {
     ...options,
     method: "PUT",
-    body: {
-      plan: {
-        course_id: courseId,
-        exam_task_id: null,
-        start_date: request.startDate,
-        exam_date: request.examDate,
-        target_minutes: Math.round(Number(request.hours) * 60),
-        session_minutes: Math.round(Number(request.sessionHours) * 60),
-        allowed_windows: allowedWindows(request.allowedPeriods),
-      },
-      sessions: sessions.map((session) => ({
-        title: session.title,
-        starts_at: `${session.date}T${session.start}:00+08:00`,
-        ends_at: `${session.date}T${session.end}:00+08:00`,
-      })),
-    },
+    body: scheduleInput(input),
   });
   return scheduleFromApi(schedule);
 }
@@ -468,7 +526,7 @@ export async function updateStudySession(session, draft, options = {}) {
     },
   });
   return {
-    plan: null,
+    planVersion: result.plan_version,
     sessions: result.sessions.map((item) =>
       sessionFromApi(item, result.plan_version),
     ),
@@ -480,8 +538,7 @@ export async function deleteStudySession(session, options = {}) {
     `/study-sessions/${session.backendId}?plan_version=${session.planVersion}`,
     { ...options, method: "DELETE" },
   );
-  const schedule = await requestData("/study-schedule", options);
-  return scheduleFromApi(schedule);
+  return loadStudySchedule(options);
 }
 
 function readLegacyArray(storage, key) {
@@ -505,12 +562,15 @@ export async function migrateLegacyPlannerState(
   const migrationWarnings = [];
   const migrations = [];
   const completedKeys = [];
+  let scheduleChangedDuringImport = false;
   const migrateGroup = async (key, operation) => {
     try {
       await operation();
       storage.removeItem(key);
       completedKeys.push(key);
     } catch (error) {
+      if (key === "nutn-study-v1" && error.status === 412)
+        scheduleChangedDuringImport = true;
       migrationWarnings.push({
         key,
         message: error instanceof Error ? error.message : String(error),
@@ -555,7 +615,7 @@ export async function migrateLegacyPlannerState(
   }
   await Promise.all(migrations);
 
-  if (!backendState.studySessions.length) {
+  if (!backendState.studyPlan && !backendState.studySessions.length) {
     const sessions = readLegacyArray(storage, "nutn-study-v1");
     if (sessions.length) {
       const totalMinutes = sessions.reduce(
@@ -579,13 +639,14 @@ export async function migrateLegacyPlannerState(
             },
             sessions,
           },
-          { fetchImpl },
+          { fetchImpl, headers: { "If-None-Match": "*" } },
         ),
       );
     }
   }
-  const state = completedKeys.length
-    ? await loadPlannerState({ fetchImpl, targetSemesterId })
-    : backendState;
+  const state =
+    completedKeys.length || scheduleChangedDuringImport
+      ? await loadPlannerState({ fetchImpl, targetSemesterId })
+      : backendState;
   return { ...state, migrationWarnings };
 }

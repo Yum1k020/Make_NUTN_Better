@@ -313,7 +313,7 @@ class OpenAIResponsesClient:
                     "text": (
                         "請呼叫指定的唯讀排程工具。工具參數必須逐欄等於下方已驗證需求；"
                         "不得補猜、刪除或改寫。\n"
-                        + json.dumps(request_data, ensure_ascii=False, sort_keys=True)
+                        + json.dumps({"finishBy": None, "startTime": None, "dailyLimitMinutes": None, **request_data}, ensure_ascii=False, sort_keys=True)
                     ),
                 }
             ],

@@ -41,10 +41,10 @@ export function sprint(input, context) {
     minutes > 480
   )
     return null;
-  const subject =
-    context.availableCourseNames.find((n) => s.includes(n)) ||
-    context.selectedCourseName ||
-    "本次考試";
+  const namedCourse = [...context.availableCourseNames]
+    .sort((a, b) => b.length - a.length)
+    .find((name) => s.includes(name.normalize("NFKC")));
+  const subject = namedCourse || "本次複習";
   const dailySteps = [];
   const lines = [
     subject +
@@ -89,11 +89,13 @@ export function sprint(input, context) {
   const draft =
     d &&
     context.currentDate &&
-    context.availableCourseNames.includes(subject) &&
+    context.availableCourseNames.length > 0 &&
     (minutes * days) % 30 === 0
       ? {
-          courseName: subject,
-          examDate: addDays(context.currentDate, days),
+          courseName: namedCourse || null,
+          finishBy: addDays(context.currentDate, days - 1),
+          examDate: null,
+          dailyLimitMinutes: minutes,
           hours: (minutes * days) / 60,
           sessionHours: Math.min(
             context.sessionHours,

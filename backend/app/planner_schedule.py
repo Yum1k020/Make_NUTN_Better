@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from .planner_core import (
     TZ, Problem, at, checked, clock, conflict, day, interval, moment, offering,
-    owned, planner_course, records, reference, stage, weekly,
+    owned, planner_course, records, reference, stage, study_end_date, weekly,
 )
 
 
@@ -177,7 +177,8 @@ def available(db, start, end, windows, minimum=1, ignore_plan=None, *, exclude=(
 
 def plan_windows(plan):
     windows = []
-    d, final = day(plan["start_date"]), day(plan["exam_date"])
+    d = day(plan["start_date"])
+    final = study_end_date(plan.get("exam_date"), plan.get("finish_by"))
     while d < final:
         for w in plan["allowed_windows"]:
             if d.isoweekday() == w["weekday"]:

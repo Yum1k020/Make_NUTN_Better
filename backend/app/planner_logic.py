@@ -1,10 +1,11 @@
 """Resource relationships and mutations. Caller owns a single SQLite transaction."""
 
+from collections import Counter
 from datetime import timedelta
 
 from .planner_core import (
     RESOURCE, Problem, at, conflict, course_snapshot, day, invalid, moment, offering,
-    owned, planner_course, records, reference, remove, shape, stage, store_resource,
+    owned, planner_course, records, reference, remove, shape, stage, store_resource, study_end_date,
 )
 from .planner_schedule import (
     available, check, expand, merge, minutes, overlap, plan_windows, reject_conflicts, semester_dates,
@@ -24,13 +25,16 @@ def summary(plan, sessions):
 
 def output(db, kind, value):
     if kind == "study-plans":
-        return {**value, **summary(value, plan_sessions(db, value["plan_id"]))}
+        public = {k: v for k, v in value.items() if k not in ("preview_receipt", "preview_version")}
+        return {**public, **summary(value, plan_sessions(db, value["plan_id"]))}
     return value
 
 
 def sessions_valid(db, plan, sessions, scheduling=True):
     stage("L4")
     windows = plan_windows(plan)
+    limit = plan.get("daily_limit_minutes")
+    daily = Counter()
     total, short, previous = 0, 0, None
     for s in sorted(sessions, key=lambda row: row["starts_at"]):
         start, end = moment(s["starts_at"]), moment(s["ends_at"])
@@ -44,6 +48,9 @@ def sessions_valid(db, plan, sessions, scheduling=True):
         previous = end
         short += duration < plan["session_minutes"]
         total += int(duration)
+        daily[start.date()] += int(duration)
+        if limit and daily[start.date()] > limit:
+            invalid("sessions", "讀書時段超過這份計畫的每日上限")
         if scheduling:
             result = check(db, start, end, ignore_plan=plan.get("plan_id"))
             if not result["check_complete"]:
@@ -51,20 +58,28 @@ def sessions_valid(db, plan, sessions, scheduling=True):
             if result["has_conflict"]:
                 conflict("複習安排與最新行程衝突", "SCHEDULE_CONFLICT", result["conflicts"])
     ordered = sorted(sessions, key=lambda row: row["starts_at"])
-    if short > 1 or total > plan["target_minutes"]:
+    if (not limit and short > 1) or total > plan["target_minutes"]:
         invalid("sessions", "總分鐘超過目標或有多個非標準時段")
-    if short and minutes(moment(ordered[-1]["starts_at"]), moment(ordered[-1]["ends_at"])) == plan["session_minutes"]:
+    if not limit and short and minutes(moment(ordered[-1]["starts_at"]), moment(ordered[-1]["ends_at"])) == plan["session_minutes"]:
         invalid("sessions", "較短時段僅能放在最後")
 
 
 def validate_plan(plan):
-    days = (day(plan["exam_date"]) - day(plan["start_date"])).days
+    if plan.get("daily_limit_minutes") is not None and not 1 <= plan["daily_limit_minutes"] <= 1440:
+        invalid("daily_limit_minutes", "每日上限須為 1 至 1440 分鐘")
+    if plan.get("finish_by_source") and not plan.get("finish_by"):
+        invalid("finish_by_source", "填寫讀完期限後才能指定來源")
+    try:
+        end = study_end_date(plan.get("exam_date"), plan.get("finish_by"))
+    except (ValueError, OverflowError):
+        invalid("finish_by", "請填寫有效的讀完期限或考試日期")
+    days = (end - day(plan["start_date"])).days
     if not 1 <= days <= 60:
-        invalid("exam_date", "考試日期須晚於開始日期且範圍最多 60 天")
+        invalid("finish_by" if plan.get("finish_by") else "exam_date", "可安排範圍須為 1 至 60 天")
 
 
 def exam_matches(plan, task):
-    return (task["type"] == "exam" and task["due_date"] == plan["exam_date"]
+    return (bool(plan["exam_date"]) and task["type"] == "exam" and task["due_date"] == plan["exam_date"]
             and (task["course_id"] is None or task["course_id"] == plan["course_id"]))
 
 
@@ -75,6 +90,9 @@ def save(db, kind, payload, old=None):
     parsed = shape(payload, fields, required if old is None else (), defaults if old is None else None)
     data = {k: v for k, v in (old or {}).items() if k in fields}
     data.update(parsed)
+    if kind == "study-plans" and "finish_by" in parsed and "finish_by_source" not in parsed:
+        if not old or old.get("finish_by") != parsed["finish_by"]:
+            data["finish_by_source"] = "manual" if parsed["finish_by"] else None
     shape(data, fields, required)
     # Format/cross-field validation precedes lookups or writes.
     if kind == "personal-events" and moment(data["ends_at"]) <= moment(data["starts_at"]):
@@ -189,22 +207,31 @@ def delete(db, kind, old):
     remove(db, kind, old[key])
 
 
-def generate(db, plan):
+def generate(db, plan, *, not_before=None):
     stage("L4")
-    result = available(db, at(day(plan["start_date"])), at(day(plan["exam_date"])), plan_windows(plan), ignore_plan=plan["plan_id"])
+    result = available(db, at(day(plan["start_date"])), at(study_end_date(plan.get("exam_date"), plan.get("finish_by"))), plan_windows(plan), ignore_plan=plan["plan_id"])
     if not result["check_complete"]:
         conflict("存在未知課表時間", "SCHEDULE_INCOMPLETE")
     remaining, candidates = plan["target_minutes"], []
+    daily = Counter()
+    limit = plan.get("daily_limit_minutes")
     for slot in result["free_slots"]:
         cursor, end = moment(slot["starts_at"]), moment(slot["ends_at"])
+        if not_before and cursor < not_before:
+            cursor = not_before.replace(second=0, microsecond=0)
+            if cursor < not_before:
+                cursor += timedelta(minutes=1)
         while remaining:
             duration = min(plan["session_minutes"], remaining)
-            if minutes(cursor, end) < duration:
+            if limit:
+                duration = min(duration, limit - daily[cursor.date()])
+            if duration <= 0 or minutes(cursor, end) < duration:
                 break
             finish = cursor + timedelta(minutes=duration)
             candidates.append({"title": "複習：" + course_snapshot(db, plan["course_id"])["name"],
                                "starts_at": cursor.isoformat(), "ends_at": finish.isoformat()})
             remaining -= duration
+            daily[cursor.date()] += duration
             cursor = finish
     sessions_valid(db, plan, candidates)
     return {"plan_id": plan["plan_id"], "plan_version": plan["plan_version"], "candidates": candidates,

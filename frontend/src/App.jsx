@@ -18,9 +18,10 @@ import {
   deleteStudySession,
   deleteTask,
   loadApplicationState,
+  loadStudySchedule,
   migrateLegacyPlannerState,
   previewEventAdjustment,
-  replaceStudySchedule,
+  confirmStudySchedule,
   savePersonalEvent,
   saveTask,
   setTaskCompleted,
@@ -35,7 +36,10 @@ function initializePlannerState() {
       .then(async (state) => ({
         ...state,
         ...(await migrateLegacyPlannerState(state, {
-          storage: window.studyAccount?.name ? null : globalThis.localStorage,
+          storage:
+            window.studyAccount?.name || window.studyAccount?.sampleWorkspace
+              ? null
+              : globalThis.localStorage,
           targetSemesterId:
             state.academic.profile.current_semester_id || "semester-115-1",
         })),
@@ -50,6 +54,10 @@ function initializePlannerState() {
 
 export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
+  const [studyExam, setStudyExam] = useState(null);
+  useEffect(() => {
+    if (activePage !== "study") setStudyExam(null);
+  }, [activePage]);
   const [catalogFocus, setCatalogFocus] = useState("department_required");
   const [selectedDate, setSelectedDate] = useState(DEMO_DATE);
   const [tasks, setTasks] = useState([]);
@@ -159,6 +167,7 @@ export default function App() {
         const original = tasks.find((task) => task.id === item.id);
         const saved = await saveTask({
           ...item,
+          courseId: academic.courses.find((c) => c.name === item.course)?.id,
           backendId: original?.backendId,
           previous: original,
         });
@@ -241,14 +250,21 @@ export default function App() {
     }
   }
 
-  async function replaceSchedule(payload) {
+  async function confirmSchedule(token) {
     try {
-      const saved = await replaceStudySchedule(payload);
+      const saved = await confirmStudySchedule(token);
       setStudyPlan(saved.plan);
       setStudySessions(saved.sessions);
       reportBackendReady("讀書計畫與時段已儲存到後端。");
       return saved.sessions;
     } catch (error) {
+      if (error.status === 409) {
+        const current = await loadStudySchedule().catch(() => null);
+        if (current) {
+          setStudyPlan(current.plan);
+          setStudySessions(current.sessions);
+        }
+      }
       throw reportBackendError(error);
     }
   }
@@ -256,6 +272,9 @@ export default function App() {
   async function editStudySession(session, draft) {
     try {
       const saved = await updateStudySession(session, draft);
+      setStudyPlan(
+        (plan) => plan && { ...plan, plan_version: saved.planVersion },
+      );
       setStudySessions(saved.sessions);
       reportBackendReady("讀書時段已更新到後端。");
       return saved.sessions;
@@ -342,6 +361,10 @@ export default function App() {
             weeklyClasses={academic.weeklyClasses}
             graduationProgress={academic.graduationProgress}
             academicYear={academic.rule?.admission_year || 115}
+            onStudyExam={(task) => {
+              setStudyExam(task);
+              setActivePage("study");
+            }}
             onToggleTask={toggleTask}
             onEditTask={(item) => setDialog({ kind: "task", initial: item })}
             onEditEvent={(item) => setDialog({ kind: "event", initial: item })}
@@ -352,20 +375,25 @@ export default function App() {
         )}
         {activePage === "study" && (
           <StudyPlanner
+            initialExam={studyExam}
             onEvidence={() => setActivePage("evidence")}
             studyPlan={studyPlan}
             personalEvents={personalEvents}
             studySessions={studySessions}
             courses={academic.courses}
             weeklyClasses={academic.weeklyClasses}
-            onReplaceSchedule={replaceSchedule}
+            onConfirmSchedule={confirmSchedule}
+            onShowCalendar={(date) => {
+              setSelectedDate(date);
+              setActivePage("dashboard");
+            }}
             onUpdateSession={editStudySession}
             onDeleteSession={removeStudySession}
           />
         )}
         {activePage === "courses" && (
           <CoursePlanner
-            plannedCourseIds={plannedCourseIds}
+            plannedCourses={plannedCourses}
             onToggleCourse={toggleCourse}
             academic={academic}
             initialCatalog={catalogFocus}
@@ -393,6 +421,7 @@ export default function App() {
           key={`${dialog.kind}-${dialog.initial?.id || "new"}`}
           initial={dialog.initial}
           initialKind={dialog.kind}
+          courses={academic.courses}
           selectedDate={selectedDate}
           personalEvents={personalEvents}
           weeklyClasses={academic.weeklyClasses}

@@ -32,12 +32,12 @@ function store(key, value) {
 
 const reasons = {
   no_saved_plan: "尚未儲存讀書計畫",
-  outside_reminder_window: "未進入考前七天的提醒範圍",
+  outside_reminder_window: "目前不在期限前七天的提醒範圍",
   quiet_hours: "目前是安靜時段",
   no_intervention_needed: "目前沒有需要介入的排程缺口",
   unknown_class_time: "課表時間有待確認",
   schedule_conflict: "既有讀書時段與最新行程衝突",
-  unscheduled_minutes: "考試接近，仍有複習時數尚未排入",
+  unscheduled_minutes: "期限接近，仍有複習時數尚未排入",
 };
 
 export default function StudyProactivePanel({
@@ -111,7 +111,7 @@ export default function StudyProactivePanel({
     <section className="panel agent-explanation-panel">
       <div className="panel-heading">
         <div>
-          <h2>考前提醒</h2>
+          <h2>讀書進度提醒</h2>
           <p className="subtle">停留在此頁時，每分鐘檢查一次。</p>
         </div>
         <button type="button" className="secondary-button" onClick={toggle}>
@@ -124,15 +124,19 @@ export default function StudyProactivePanel({
           {!result && !error && <p>正在讀取已保存的計畫與行程。</p>}
           {result && !show && (
             <p>
-              {feedback[result.suggestionId]
-                ? "本次建議已回覆，不重複打擾。"
-                : reasons[result.reason] || "目前保持安靜。"}
+              {feedback[result.suggestionId]?.snoozeUntil
+                ? "已延後一小時，屆時會重新檢查。"
+                : feedback[result.suggestionId]
+                  ? "本次建議已回覆，不重複打擾。"
+                  : reasons[result.reason] || "目前保持安靜。"}
             </p>
           )}
           {show && (
             <>
               <strong>
-                {result.courseName}・距考試 {result.daysLeft} 天
+                {result.courseName}・{result.daysLeft === 0 ? "今天是" : "距"}
+                {result.deadlineType === "reading" ? "讀完期限" : "考試日"}
+                {result.daysLeft > 0 && `還有 ${result.daysLeft} 天`}
               </strong>
               <p>{reasons[result.reason]}</p>
               <p>
@@ -152,6 +156,15 @@ export default function StudyProactivePanel({
                   onClick={() => respond("accepted")}
                 >
                   查看規劃
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() =>
+                    respond({ snoozeUntil: Date.now() + 60 * 60 * 1000 })
+                  }
+                >
+                  一小時後提醒
                 </button>
                 <button
                   type="button"

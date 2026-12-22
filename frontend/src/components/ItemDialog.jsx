@@ -9,6 +9,7 @@ function moveTime(start, end) {
 export default function ItemDialog({
   initial,
   initialKind = "task",
+  courses = [],
   selectedDate,
   personalEvents,
   weeklyClasses,
@@ -229,10 +230,16 @@ export default function ItemDialog({
                 <span>相關課程</span>
                 <input
                   disabled={isSaving}
+                  list="task-course-options"
                   value={form.course}
                   onChange={(event) => update("course", event.target.value)}
                   placeholder="選填"
                 />
+                <datalist id="task-course-options">
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.name} />
+                  ))}
+                </datalist>
               </label>
             </>
           ) : (
